@@ -84,7 +84,7 @@ func press(s: float, x0: float, x1: float, turn: float, on: bool) -> void:
 	var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = vs; arr[Mesh.ARRAY_NORMAL] = ns; arr[Mesh.ARRAY_COLOR] = co; arr[Mesh.ARRAY_INDEX] = ix; groove.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 func _cut(s: float, x0: float, x1: float, turn: float, on: bool) -> Dictionary:
 	var v := PackedVector3Array(); var n := PackedVector3Array(); var c := PackedColorArray(); var m := clampf(absf(turn), 0.0, 1.0); var skid := clampf((m - 0.6) * 2.0, 0.0, 1.0); var mid := (x0 + x1) * 0.5
-	var y0 := track.surface(s, mid - 0.6); var y1 := track.surface(s, mid + 0.6); var tilt := (y1 - y0) / 1.2; var ym := (y0 + y1) * 0.5; var j := 0.75 + 0.25 * sin(s * 3.1) + 0.2 * sin(s * 7.7)
+	var y0 := track.surface(s, mid - 0.6); var y1 := track.surface(s, mid + 0.6); var tilt := (y1 - y0) / 1.2; var ym := (y0 + y1) * 0.5; var j := 0.85 + 0.16 * sin(s * 0.9) + 0.10 * sin(s * 2.1 + 1.0)
 	for e in 2:
 		var x := x0 if e == 0 else x1; var outer := (e == 0) == (turn > 0.0); var load_ := m * (1.0 if outer else 0.5); var w := 0.075 + 0.06 * skid + dent * 0.16
 		var hl := (0.028 + 0.10 * load_ * (1.0 if turn > 0.0 else 0.15) + dent * 0.10) * j; var hr := (0.028 + 0.10 * load_ * (1.0 if turn < 0.0 else 0.15) + dent * 0.10) * j   # the snow is pushed to the outside

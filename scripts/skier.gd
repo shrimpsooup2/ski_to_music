@@ -41,8 +41,8 @@ func _ski() -> ArrayMesh:   # shaped ski: wide shovel, narrow waist, turned-up t
 func kick(ch: int, vel: float) -> void: v[ch] += vel
 ## a shove in m/s, x sideways, y up, z backwards
 func knock(d: Vector3) -> void: sway_v += Vector2(d.x, d.z) * 0.55; curl_v -= Vector2(d.x, d.z) * 0.9; v[SQUASH] += d.y * 0.6; ripple = maxf(ripple * exp(-ripple_t * 5.0), clampf(d.length() * 0.012, 0.0, 0.09)); ripple_t = 0.0
-func hop() -> void: ripple = 0.07; ripple_t = 0.0; p[SQUASH] = 0.62; v[SQUASH] = 21.0; p[LIFT] = 0.0
-func stomp(power: float) -> void: ripple = lerpf(0.05, 0.17, power); ripple_t = 0.0; curl_v += Vector2(randf_range(-1.0, 1.0) * 2.0, -4.0) * power; p[SQUASH] = lerpf(0.88, 0.46, power); v[SQUASH] = 0.0; p[SPREAD] = lerpf(0.2, 0.32, power); p[FLEX] = -0.02; v[FLEX] = 2.0 + power * 7.0; trick = {}; spin = Vector3.ZERO
+func hop() -> void: ripple = 0.08; ripple_t = 0.0; sway_v += Vector2(turn * 0.8, 1.9); curl_v.y -= 1.6; p[SQUASH] = 0.62; v[SQUASH] = 21.0; p[LIFT] = 0.0
+func stomp(power: float) -> void: ripple = lerpf(0.05, 0.17, power); ripple_t = 0.0; curl_v += Vector2(randf_range(-1.0, 1.0) * 2.0, -4.0) * power; sway_v += Vector2(-turn * 2.0 + randf_range(-0.8, 0.8), -3.6) * lerpf(0.55, 1.0, power); p[SQUASH] = lerpf(0.88, 0.46, power); v[SQUASH] = 0.0; p[SPREAD] = lerpf(0.2, 0.32, power); p[FLEX] = -0.02; v[FLEX] = 2.0 + power * 7.0; trick = {}; spin = Vector3.ZERO
 ## turns: revolutions about x (+ is backwards), y (spin), z (corkscrew)
 func do_trick(turns: Vector3, dur: float, snap := true) -> void: trick = {"r": turns, "t": 0.0, "d": dur, "snap": snap}
 func tip(e: int) -> Vector3: return tips[e].global_position
