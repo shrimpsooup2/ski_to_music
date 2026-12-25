@@ -22,8 +22,10 @@ func clear() -> void:
 	for i in PUFFS: puffs.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3.ZERO)); puffs.set_instance_custom_data(i, Color(0, 1, 0.1, 0))
 func tint(lit: Color, shade: Color, sun: Vector3, sunlit: float) -> void:
 	# whiter and a step brighter than the snow it flies over, but never so bright that it glows. The underside stays in soft shade, that is what shows it on bright snow
-	var top := maxf(0.05, maxf(lit.r, maxf(lit.g, lit.b))); var crest := lit.lerp(Color(top, top, top), 0.12) * clampf(1.14 / top, 1.1, lerpf(1.6, 2.0, sunlit))
-	puff_m.set_shader_parameter("lit", crest); puff_m.set_shader_parameter("shade", shade.lerp(crest, lerpf(0.36, 0.20, sunlit)) * Color(0.92, 0.98, 1.08)); puff_m.set_shader_parameter("sun", sun); puff_m.set_shader_parameter("sunlit", sunlit)
+	# white daylight nearly blinds on snow, coloured light must keep its colour: so how bright it may get depends on how coloured the light is
+	var top := maxf(0.05, maxf(lit.r, maxf(lit.g, lit.b))); var tinted := smoothstep(0.18, 0.55, 1.0 - minf(lit.r, minf(lit.g, lit.b)) / top)
+	var crest := lit.lerp(Color(top, top, top), lerpf(0.30, 0.12, tinted)) * clampf(lerpf(1.80, 1.14, tinted) / top, 1.1, lerpf(1.6, 2.2, sunlit))
+	puff_m.set_shader_parameter("lit", crest); puff_m.set_shader_parameter("shade", shade.lerp(crest, lerpf(0.36, lerpf(0.50, 0.20, tinted), sunlit)) * Color(0.90, 0.98, 1.10)); puff_m.set_shader_parameter("sun", sun); puff_m.set_shader_parameter("sunlit", sunlit)
 
 # ------------------------------------------------------------------ thrown snow
 ## One burst: from, throw (m/s), along (what it keeps of our speed), size in metres, grain 1 = streak of the sheet, 0 = mist. Written once, flown by the shader.
