@@ -1,0 +1,46 @@
+config_version=5
+
+[application]
+config/name="ski to music"
+config/description="A rhythm game about going down a mountain."
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.4")
+boot_splash/bg_color=Color(0.035, 0.045, 0.065, 1)
+boot_splash/show_image=false
+config/icon="res://assets/icon.png"
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.mobile="gl_compatibility"
+renderer/rendering_method.web="gl_compatibility"
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/size.web=2048
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
+anti_aliasing/quality/msaa_2d=2
+anti_aliasing/quality/msaa_3d=2
+textures/default_filters/anisotropic_filtering_level=3
+textures/vram_compression/import_s3tc_bptc=true
+
+[shader_globals]
+beat_pulse={
+"type": "float",
+"value": 0.0
+}
+groove={
+"type": "float",
+"value": 0.0
+}
+song_beat={
+"type": "float",
+"value": 0.0
+}
+player_pos={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}

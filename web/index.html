@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ski to music</title>
+<meta name="claude:search" content="ski to music, a playable 3D rhythm game in the browser. Ride a realistic alpine descent at a fixed speed where every ramp, gap and slam lands on the beat. Anime style impact frames, real Matterhorn skyline, sea of clouds, ice cave, aurora at night. Keyboard: A and D turn, shift turns harder, space jumps, space with WASD in the air double jumps and slams.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face{font-family:Outfit;src:url(outfit.ttf);font-weight:100 900;font-display:block}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#090b11;color:#fff;font:400 16px/1.5 Outfit,system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0}
+#gate{position:fixed;inset:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;align-content:flex-end;gap:28px 48px;padding:clamp(20px,5.5vh,56px) clamp(20px,4.4vw,56px);background:linear-gradient(#090b1100 35%,#090b11d9),#1b2433 url(poster.jpg) center/cover}
+h1{font-weight:400;font-size:clamp(44px,min(8vw,15vh),92px);line-height:1;letter-spacing:-.025em;margin:0 0 clamp(16px,3.4vh,30px) -.05em}
+#start{display:flex;align-items:center;gap:22px}
+button{font:500 17px Outfit,system-ui,sans-serif;color:#090b11;background:#fff;border:0;border-radius:99px;padding:13px 34px;cursor:pointer;transition:background .12s,transform .12s}
+button:hover{background:#dfe8f5}button:active{transform:scale(.97)}button:focus-visible{outline:2px solid #fff;outline-offset:4px}
+button[disabled]{background:#ffffff26;color:#ffffffb8;cursor:default;transform:none}
+#note{color:#ffffffa8;font-size:15px}
+dl{display:grid;grid-template-columns:auto auto;gap:2px 22px;margin:0;font-size:15px}dt{font-weight:500;text-align:right}dd{margin:0;color:#ffffffa8}
+#bar{position:absolute;left:0;right:0;bottom:0;height:2px;background:#ffffff24}#bar i{display:block;height:100%;width:0;background:#fff}
+@media (max-width:760px),(max-height:460px){dl{font-size:13px}#gate{gap:16px 32px}}
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="gate">
+<div><h1>ski to music</h1><div id="start"><button id="go" disabled>loading</button><span id="note">keyboard and sound</span></div></div>
+<dl><dt>a d</dt><dd>turn</dd><dt>shift</dt><dd>turn harder</dd><dt>space</dt><dd>jump</dd><dt>space + s</dt><dd>double jump, in the air</dd><dt>space + w</dt><dd>slam</dd><dt>space + a d</dt><dd>slam sideways</dd></dl>
+<div id="bar"><i id="fill"></i></div>
+</div>
+<script src="index.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id), go = $('go'), note = $('note');
+const fail = m => { note.textContent = m; go.textContent = 'could not start'; };
+const got = {}, want = {'engine.wasm.gz': SIZE_ENGINE, 'game.bin': SIZE_GAME};
+const show = () => { const a = Object.values(got).reduce((x, y) => x + y, 0), b = Object.values(want).reduce((x, y) => x + y, 0); $('fill').style.width = Math.min(100, a / b * 100) + '%'; };
+async function grab(url) {   // real download progress
+  const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status);
+  const rd = r.body.getReader(), parts = []; got[url] = 0;
+  for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got[url] += value.length; show(); }
+  return new Blob(parts);
+}
+async function wasm(blob) {   // some hosts unpack .gz on the way, so look before unpacking
+  const h = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+  return h[0] === 0x1f && h[1] === 0x8b ? new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : blob.arrayBuffer();
+}
+const real = window.fetch.bind(window); let engineBytes;
+window.fetch = (u, o) => String(u.url || u).endsWith('index.wasm') ? Promise.resolve(new Response(engineBytes, {headers: {'Content-Type': 'application/wasm'}})) : real(u, o);
+(async () => {
+  try {
+    const [e, g] = await Promise.all([grab('engine.wasm.gz'), grab('game.bin')]);
+    engineBytes = await wasm(e); const pack = await g.arrayBuffer();
+    go.disabled = false; go.textContent = 'play'; $('bar').style.visibility = 'hidden';
+    go.onclick = async () => {
+      go.disabled = true; go.textContent = 'starting';
+      const engine = new Engine({canvas: $('canvas'), executable: 'index', args: ARGS, canvasResizePolicy: 2, focusCanvas: true, experimentalVK: false, fileSizes: {}, ensureCrossOriginIsolationHeaders: false, onPrintError: (...a) => console.error(...a)});
+      try {
+        await engine.init('index'); engine.copyToFS('index.pck', pack); 
+        await engine.start({args: ['--main-pack', 'index.pck'].concat(new URLSearchParams(location.search).has('bot') ? ['--', 'bot', 'from=0'] : [])});
+        $('gate').remove(); $('canvas').focus();
+      } catch (err) { console.error(err); fail('this browser could not start the game. it needs webgl 2. ' + (err.message || err)); }
+    };
+  } catch (err) { console.error(err); fail('download failed: ' + (err.message || err) + '. reload to try again.'); }
+})();
+addEventListener('keydown', e => { if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && !$('gate')) e.preventDefault(); });
+addEventListener('pointerdown', () => { if (!$('gate')) $('canvas').focus(); });
+}
+</script>
+</body>
+</html>
