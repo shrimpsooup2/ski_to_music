@@ -88,7 +88,7 @@ window.fetch = (u, o) => String(u.url || u).endsWith('index.wasm') ? Promise.res
   } catch (err) {
     console.error(err); if (!err.refused) return fail('download failed: ' + (err.message || err) + '. reload to try again.');
     fail('the game files are not open to everybody at this address. ' + (ELSEWHERE ? '' : 'ask for an invitation.'));
-    if (ELSEWHERE) { const a = document.createElement('a'); a.href = ELSEWHERE; a.textContent = 'play it here'; note.append(a); }
+    if (ELSEWHERE) { const a = document.createElement('a'); a.href = ELSEWHERE; a.textContent = 'play it here'; a.target = '_blank'; a.rel = 'noopener'; note.append(a); }
   }
 })();
 addEventListener('keydown', e => { if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && !$('gate')) e.preventDefault(); });

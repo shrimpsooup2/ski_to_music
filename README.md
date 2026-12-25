@@ -24,6 +24,8 @@ Without it that level runs in silence. The other one, first tracks, comes with i
 | Esc, R, M, F | pause, start over, mute, softer flashes |
 | Arrows or WASD, Enter or Space, Esc | menus (the mouse works too) |
 
+On a phone or tablet, held sideways: the left thumb drags to turn (further out turns harder), the right thumb taps to jump. In the air, swipe down or to a side to slam, up to jump again, or hold to float. The pause button is in the top right corner. A keyboard takes over as soon as a key is pressed.
+
 ## How it stays on the beat
 
 Distance down the hill is a function of song time (`scripts/track.gd`), so the course cannot drift off the music. Ramps are written as "land N beats later" and the launch speed is solved from that. Speed pads are part of the course's speed curve for the same reason.
@@ -71,6 +73,8 @@ Levels come from three places, main, yours and online, and all go through `Level
 - `scripts/overlay.gd`: screen-space strokes and glints. `shaders/post.gdshader`: impact frames, light shafts, film grade.
 - `scripts/cloud_sea.gd`: the sea of clouds. `scripts/mountains.gd`: the skyline. `tools/make_mountains.py`: bakes the skyline from real elevation data around Zermatt.
 - `scripts/hud.gd`: what you see while riding.
+- `scripts/touch.gd`: everything about fingers: gestures, the size of the pages, notches, the words in hints. `scripts/thrift.gd`: draws less on phones that are too slow.
+- `web/index.html`: the page around the browser version.
 - `scripts/game.gd`: puts a ride together: camera, hit-stop, sound, death messages.
 - `tools/make_music.py`: synthesises the first_tracks song and the wind. `tools/make_sfx.py`: every other sound (both need numpy and ffmpeg).
 
@@ -80,10 +84,11 @@ Levels come from three places, main, yours and online, and all go through `Level
 godot --headless -s tests/run_bot.gd         # every checkpoint can be finished
 godot --headless -s tests/test_controls.gd   # the controls do what the table says
 godot --headless -s tests/test_app.gd        # menus, levels, saves, drafts, online
+godot --headless -s tests/test_touch.gd      # the same with two thumbs, and pages that fit phones
 godot --headless -s tests/sloppy.gd          # how forgiving it is with slow, mistimed input
 ```
 
-`tools/pages.gd` takes a picture of every page. `tools/build_web.sh` makes the browser version in `build/site`. `tools/record.sh run.mp4` films a full autopilot run (add `960x540 30 fast` for a quick, rougher one).
+`tools/pages.gd` takes a picture of every page. `tools/build_web.sh` makes the browser version in `build/site`, `tools/zip_web.sh` packs it for itch.io. `tools/record.sh run.mp4` films a full autopilot run (add `960x540 30 fast` for a quick, rougher one).
 
 ## Credits
 

@@ -52,9 +52,10 @@ static func words(keys: String) -> String:
 	if "SPACE" in k: return "SWIPE DOWN on the right" if "W" in k else ("SWIPE UP on the right" if "S" in k else ("SWIPE LEFT" if "A" in k else ("SWIPE RIGHT" if "D" in k else "TAP on the right")))
 	if "SHIFT" in k: return "drag FURTHER OUT" if "A" in k or "D" in k else ("HOLD on the right" if "S" in k else "SWIPE DOWN on the right")
 	return "drag your LEFT THUMB" if "A" in k or "D" in k else keys
-## A phone held upright: the rider in the middle of the picture, above the menu, and a wider view
+## A phone held upright: the rider in the middle of the picture, above the menu, and a wider view. Lying down, the customize page has them further to the right, clear of the dots
 static func aim(shot: Array, rider: Vector3) -> Array:
-	if it == null or not on or not it._tall(): return shot
+	if it == null or not on: return shot
+	if not it._tall(): return [shot[0], shot[0] + (shot[1] - shot[0]).rotated(Vector3.UP, 0.17 * smoothstep(0.0, 1.0, it.app.game.nearness))]
 	var d: Vector3 = rider + Vector3(0, 0.9, 0) - shot[0]; var far := Vector2(d.x, d.z).length(); return [shot[0], shot[0] + Vector3(d.x, far * tan(atan2(d.y, far) - 0.09), d.z)]
 static func lens(fov: float) -> float: return minf(fov * 1.18, 108.0) if it != null and on and it._tall() else fov
 static func row(h: float) -> float: return maxf(h, minf(FINGER / css, 72.0)) if on else h      ## how tall a line of a menu has to be
