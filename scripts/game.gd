@@ -280,6 +280,7 @@ func _place(dt: float) -> void:
 	# snow comes off the working edge: outwards, up, and still carrying most of our speed (or it would be gone in a blink)
 	var carving := sim.grounded and mode == "play"; var c := skier.turn; var eff := clampf(absf(c), 0.0, 1.0); var on := carving and skier.air < 0.5; var at := skier.edge_point()
 	var powder := 1.0 - 0.75 * track.weight(Track.CAVE, s); var load_ := clampf((eff - 0.10) * 1.35, 0.0, 1.0) * lerpf(0.86, 1.0, skier.pressed) * lerpf(0.55, 1.0, powder)   # hard ice in the cave gives little
+	snow.rider = p + skier.basis.y.normalized() * 0.58   # kept clear of snow
 	if show: snow.wind = Weather.BLOW * (1.0 + float(world.sky_now.get("wind", 0.0)) * 15.0) * 0.5 * powder; snow.carve(dt, at + skier.basis.orthonormalized() * Vector3(0, 0.02, 0.35), -signf(c), load_ if on else 0.0, Vector3(sim.vx, gr * sim.speed, -sim.speed)); snow.tick(dt)
 	eff *= 1.6 if hard else 0.8
 	scrape_t -= dt
