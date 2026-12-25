@@ -11,6 +11,7 @@ const TURN := 16.0;     const TURN_HARD := 29.0      # sideways m/s
 const AIR := 14.0;      const AIR_HARD := 26.0
 const SLAM := 64.0
 const DIAG := Vector2(46.0, 34.0)
+const BREAK := 0.62            ## a slam breaks the ice this many seconds ahead of you
 
 var track: Track
 var t := 0.0                 ## song time in seconds
@@ -29,6 +30,8 @@ var scraping := 0            ## -1 / 0 / +1
 var alive := true
 var held := 0
 var ghost_until := -1.0     ## beat; before this nothing can hurt you (used after a respawn)
+var rail := {}               ## the rail we are sliding on, or nothing
+var _left := {}              ## the one we just came off, so that it does not catch us again
 var _prev := 0
 var _buffer := 0.0
 var _gv := 0.0
@@ -45,8 +48,12 @@ func reset(beat: float) -> void:
 	x = track.center(s); y = track.surface(s, x)
 	vx = 0.0; vy = track.grade(s) * speed; _gv = vy; _lift = vy; _hop = false
 	grounded = true; air_t = 0.0; jumped = false; double_used = false; slam = 0
+	if track.in_gap(s):      # nothing to stand on: come flying in, and land where the snow starts again
+		var to := s
+		while track.in_gap(to): to += Track.STEP
+		grounded = false; jumped = true; vy += track.toss(beat, maxf(0.5, ceilf(track.beat_at(to)) - beat), 0.0, 0.0)
 	gliding = false; diving = false; grit = 1.0; scraping = 0; alive = true
-	_prev = 0; _buffer = 0.0; log.clear()
+	_prev = 0; _buffer = 0.0; rail = {}; _left = {}; log.clear()
 	_oi = 0
 	for o in track.obstacles:
 		if o.s1 < s: _oi += 1
@@ -82,6 +89,7 @@ func step(inp: int) -> void:
 	_buffer -= DT
 	if fresh & SPACE: _buffer = 0.11
 
+	if not rail.is_empty(): _grind(dir, slope_v); _hits(s0); return
 	if grounded:
 		var want := dir * (TURN_HARD if hard else TURN)
 		vx = lerpf(vx, want, 1.0 - exp(-(17.0 if dir else 12.0) * DT))
@@ -92,6 +100,7 @@ func step(inp: int) -> void:
 
 	x += vx * DT
 	_walls()
+	if _catch(slope_v): return
 	var g := track.surface(s, x) if ghost() else track.ground(s, x)
 	if grounded:
 		var gv := (g - y) / DT
@@ -118,6 +127,7 @@ func step(inp: int) -> void:
 			if absf(_gv) > 40.0: _gv = slope_v
 			_lift = (track.profile(s) - track.profile(s0)) / DT; if absf(_lift - slope_v) > 25.0: _lift = slope_v
 			_emit("land", {"impact": hit, "slam": how, "air": air_t})
+			if how: _quake()
 			vx *= 0.55 if how > 1 else 1.0
 			if how > 1: vx = clampf(vx, -TURN, TURN)
 	if y < track.floor_y(s) - 7.0 and not ghost(): die("fall"); return
@@ -159,6 +169,34 @@ func _air(inp: int, fresh: int, dir: int, hard: bool, slope_v: float) -> void:
 	vy -= G * pull * DT
 	if gliding: vy = maxf(vy, slope_v - 5.0)
 	vx = lerpf(vx, dir * (AIR_HARD if hard else AIR), 1.0 - exp(-(11.0 if dir else 5.0) * DT))
+	if rel < 0.0:      # coming down close to a rail or a ring, it helps you the last bit of the way
+		for i in range(_oi, mini(_oi + 6, track.obstacles.size())):
+			var o: Dictionary = track.obstacles[i]
+			if o.t == "rail" and not is_same(o, _left) and s > o.s and s < o.s1: var d := track.rail_x(o, s) - x; if absf(d) < 3.4: x += d * (1.0 - exp(-7.0 * DT))
+			if o.t == "hoop" and o.s > s and o.s < s + speed * 0.4: var d: float = o.x - x; if absf(d) < 5.0: x += d * (1.0 - exp(-3.0 * DT))
+
+## On a rail there is nothing to steer: jump off in time, and lean where you want to go.
+func _grind(dir: int, slope_v: float) -> void:
+	if _buffer > 0.0: _left = rail; rail = {}; _jump(slope_v); vx = dir * TURN; return
+	if s > rail.s1:
+		_left = rail; rail = {}; grounded = false; jumped = false; double_used = false; slam = 0; air_t = 0.0; _hop = false; vy = slope_v + 2.0; vx = 0.0
+		_emit("launch", {"power": 2.0, "beats": 0.0}); return
+	x = lerpf(x, track.rail_x(rail, s), 1.0 - exp(-38.0 * DT)); y = track.rail_y(rail, s); vx = (track.rail_x(rail, s + 0.5) - track.rail_x(rail, s - 0.5)) * speed; vy = slope_v
+func _catch(slope_v: float) -> bool:   # generous: anything near enough counts as a good landing
+	var i := _oi
+	while i < track.obstacles.size() and track.obstacles[i].s <= s:
+		var o: Dictionary = track.obstacles[i]; i += 1
+		if o.t != "rail" or s > o.s1 - 1.0 or is_same(o, _left) or absf(x - track.rail_x(o, s)) > 2.1: continue
+		var up := y - track.rail_y(o, s)
+		if not ((o.low and s < o.s + 4.0) if grounded else (vy < slope_v + 1.0 and up < 0.2 and up > -1.7)): continue
+		var hit := maxf(0.0, slope_v - vy); rail = o; _left = {}; grounded = true; slam = 0; gliding = false; diving = false; jumped = false; y = track.rail_y(o, s)
+		_emit("rail", {"impact": hit, "dx": x - track.rail_x(o, s)}); return true
+	return false
+func _quake() -> void:   # what a slam does to the ice in front of you
+	var i := _oi
+	while i < track.obstacles.size() and track.obstacles[i].s < s + speed * BREAK:
+		var o: Dictionary = track.obstacles[i]; i += 1
+		if o.t == "ice" and not o.hit and o.s > s - 1.0: o.hit = true; _emit("smash", {"os": o.s})
 
 func _slam(kind: int, slope_v: float) -> void:
 	slam = kind; _buffer = 0.0; gliding = false; diving = false
@@ -191,15 +229,25 @@ func _hits(s0: float) -> void:
 		if o.hit: continue
 		var h := y - track.surface(s, x); var dx := absf(x - o.x); var crossed: bool = s0 < o.s and s >= o.s
 		match o.t:
-			"rock", "tree", "pillar":
+			"rock", "tree", "pillar", "drop":
 				if absf(s - o.s) < o.r * 0.75 and dx < o.r * 0.8 + 0.3 and h < o.h * 0.8: die(o.t); return
 				if crossed and dx < o.r + 1.1 and h < o.h: o.hit = true; _emit("close", {"side": signf(o.x - x)})
 			"snowman":
 				if absf(s - o.s) < 1.3 and dx < 1.5 and h < 2.4: o.hit = true; _emit("snowman", {"i": o.i, "ox": o.x})
 			"fin":
 				if s > o.s - 0.4 and s < o.s1 and dx < o.r + 0.25 and h < o.h: die("wall"); return
-			"log":
-				if crossed and h < o.h - 0.35: die("log"); return
+			"flags":
+				if crossed: o.hit = dx < o.r; _emit("flags", {"ok": o.hit, "i": o.i})
+			"rail": pass
+			"hoop":
+				if crossed and not grounded and dx < o.r + 0.8 and absf(h - o.up) < o.r + 2.2:
+					o.hit = true; vy = track.grade(s) * speed + track.toss(beat(), o.air, h, o.to); slam = 0; jumped = true; double_used = false; air_t = 0.0; _hop = false; _emit("hoop", {"i": o.i, "ox": o.x, "air": o.air})
+			"ice":
+				if crossed and h < o.h - 0.5:
+					if slam: o.hit = true; _emit("smash", {"os": o.s})
+					else: die("ice"); return
+			"log", "timber":
+				if crossed and h < o.h - 0.35: die(o.t); return
 			"arch":
 				if crossed and h > o.clear - 1.35: die("arch"); return
 			_:

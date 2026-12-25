@@ -15,7 +15,8 @@ var mat: ShaderMaterial; var spin := Vector3.ZERO; var trick := {}; var flash :=
 var turn := 0.0          ## how deep in a turn, -1 left .. 1 right. Everything about riding follows from this
 var turn_v := 0.0; var keys := 0.0; var pressed := 0.0; var air := 0.0; var ski_mat: Array[ShaderMaterial] = []; var lit := -1.0
 # the soft part: the head lags behind every knock and swings back, a ripple runs up through the body after a hit
-var sway := Vector2.ZERO; var sway_v := Vector2.ZERO; var curl := Vector2.ZERO; var curl_v := Vector2.ZERO; var ripple := 0.0; var ripple_t := 9.0; var was_p := Vector3.INF; var was_v := Vector3.ZERO
+var sway := Vector2.ZERO; var sway_v := Vector2.ZERO; var curl := Vector2.ZERO; var curl_v := Vector2.ZERO; var slide := 0.0; var slide_v := 0.0; var across := 0.0      ## on a rail it turns across it: how far, how fast, how far it wants to
+var ripple := 0.0; var ripple_t := 9.0; var was_p := Vector3.INF; var was_v := Vector3.ZERO
 
 func _ready() -> void:
 	add_child(lean); lean.add_child(flip); flip.add_child(rig); flip.position.y = 0.56; rig.position.y = -0.56
@@ -66,6 +67,7 @@ func animate(dt: float, st: String, steer: float, hard: bool, fall: float, beat:
 		"air":   # push off long, fold up at the top, reach down for the snow
 			var up := clampf(-fall * 0.08, -1.0, 1.0); var top := 1.0 - clampf(absf(fall) / 11.0, 0.0, 1.0)
 			pose({BENDX: -c * 0.20, BENDZ: -0.12 + up * 0.14 - 0.16 * top, LEAN: -c * 0.62, SKIPITCH: 0.10 + up * 0.26 + 0.10 * top, SPREAD: 0.21 - 0.04 * top, WEDGE: 0.04, SPLIT: c * 0.20 + 0.10 * top, SQUASH: 1.03 + clampf(absf(fall) * 0.009, 0.0, 0.19) - 0.20 * top, LIFT: 0.045 - 0.05 * top, FLEX: -0.05})
+		"grind": pose({BENDX: sin(clock * 5.3) * 0.10, BENDZ: -0.20 + sin(clock * 7.9) * 0.05, LEAN: sin(clock * 6.1) * 0.05, PITCH: 0.10, SPREAD: 0.24, SPLIT: sin(clock * 9.0) * 0.05, SQUASH: 0.84 - pump * 0.05, FLEX: -0.05 + sin(clock * 40.0) * 0.012})      # low, arms-out kind of balance, chattering
 		"glide": pose({BENDX: -c * 0.2, BENDZ: 0.42, LEAN: -c * 0.45, PITCH: 0.42, SKIPITCH: 0.50, SPREAD: 0.24, WEDGE: 0.20, SPLIT: sin(clock * 11.0) * 0.05, SQUASH: 1.06, FLEX: -0.06, LIFT: 0.05})
 		"dive": pose({BENDX: -c * 0.2, BENDZ: -0.30, PITCH: -0.95, LEAN: -c * 0.55, SKIPITCH: -0.18, SPREAD: 0.09, SQUASH: 1.24})
 		"slam", "slamside": freq = 10.0; pose({BENDX: -steer * 0.3, BENDZ: 0.0, LEAN: -steer * (0.95 if st == "slamside" else 0.0), PITCH: -0.25, SKIPITCH: -0.06, SPREAD: 0.17, SQUASH: 1.42})
@@ -91,7 +93,8 @@ func animate(dt: float, st: String, steer: float, hard: bool, fall: float, beat:
 		if u >= 1.0: trick = {}; spin = Vector3.ZERO
 	# in the air skis and body tip over together. On snow the skis stay down and roll onto their edges, and only the body leans
 	air = move_toward(air, 0.0 if st in ["ride", "title", "win"] else 1.0, dt * (14.0 if riding else 10.0))
-	lean.rotation = Vector3(0, 0, p[LEAN] * air); flip.basis = Basis(Vector3.UP, spin.y) * Basis(Vector3.RIGHT, spin.x + p[PITCH] * air) * Basis(Vector3.BACK, spin.z)
+	lean.rotation = Vector3(0, 0, p[LEAN] * air); for q in n: slide_v += (900.0 * ((across if st == "grind" else 0.0) - slide) - 34.0 * slide_v) * h; slide += slide_v * h
+	flip.basis = Basis(Vector3.UP, spin.y + slide) * Basis(Vector3.RIGHT, spin.x + p[PITCH] * air) * Basis(Vector3.BACK, spin.z)
 	body.basis = Basis(Vector3.BACK, p[LEAN] * (1.0 - air)) * Basis(Vector3.RIGHT, p[PITCH] * (1.0 - air)); body.position = Vector3(p[HIP], FLOAT + figure.up + (0.05 if boarding and figure.foot > 0.0 else 0.0) + p[LIFT] + figure.round * (1.0 - body.basis.y.y) + figure.foot * 0.7 * sqrt(maxf(0.0, 1.0 - body.basis.y.y * body.basis.y.y)), 0.0)   # its underside stays that high, however far it leans
 	mat.set_shader_parameter("bend", Vector2(p[BENDX], p[BENDZ]) + sway); mat.set_shader_parameter("curl", curl); mat.set_shader_parameter("ripple", Vector2(ripple * exp(-ripple_t * 5.0), ripple_t)); mat.set_shader_parameter("squash", clampf(p[SQUASH], 0.35, 1.7))
 	if boarding:

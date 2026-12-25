@@ -11,11 +11,15 @@ const PISTES := {"green": Color(0.30, 0.78, 0.45), "blue": Color(0.22, 0.52, 1.0
 const LANES := {"speed": [0.01, 2.0], "grade": [0.0, 0.6], "width": [3.5, 40.0], "center": [-400.0, 400.0]}      ## [beat, value] lists: lowest and highest value
 const THINGS := {                                                          ## things on the course: field -> [lowest, highest, default]
 	"gate": {}, "pad": {}, "log": {}, "finish": {},
-	"kicker": {"air": [1.0, 6.0, 2.0]}, "roll": {"n": [1.0, 4.0, 1.0]}, "gap": {"len": [0.5, 4.0, 2.0]}, "arch": {"clear": [3.0, 8.0, 4.0]},
+	"kicker": {"air": [1.0, 6.0, 2.0]}, "roll": {"n": [1.0, 4.0, 1.0]}, "gap": {"len": [0.5, 40.0, 2.0]}, "arch": {"clear": [3.0, 8.0, 4.0]},
 	"rock": {"x": [-0.9, 0.9, 0.0]}, "tree": {"x": [-0.9, 0.9, 0.0]}, "pillar": {"x": [-0.9, 0.9, 0.0]}, "snowman": {"x": [-0.9, 0.9, 0.0]},
 	"fin": {"x": [-0.9, 0.9, 0.0], "len": [0.3, 3.0, 1.0]},
+	"flags": {"x": [-0.9, 0.9, 0.0]},                                                                                        # slalom gate: ride through it, missing one costs nothing
+	"rail": {"x": [-0.9, 0.9, 0.0], "to": [-0.9, 0.9, 0.0], "len": [1.0, 32.0, 4.0]},                                        # slides you from x to "to". Starts on snow: ride onto it. Starts over a drop: jump onto it
+	"hoop": {"x": [-0.9, 0.9, 0.0], "up": [1.0, 14.0, 4.0], "air": [1.0, 6.0, 2.0], "to": [0.0, 14.0, 4.0]},                 # a ring in the air. Throws you on, to arrive at height "to" exactly "air" beats later
+	"ice": {}, "drop": {"x": [-0.9, 0.9, 0.0], "lead": [1.0, 4.0, 2.0]}, "timber": {"side": [-1.0, 1.0, 1.0], "lead": [1.0, 4.0, 2.0]},      # a wall only a slam breaks. A block / a tree that comes down "lead" beats before you get there
 }
-const ABOUT := ["format", "id", "title", "artist", "author", "piste", "music", "gain"]
+const ABOUT := ["format", "id", "title", "artist", "author", "piste", "music", "gain", "opening"]      ## opening: beats the camera takes from the title to the ride, for songs that start slowly
 const COURSE := ["bpm", "jump_beats", "metres_per_beat", "end_beat", "last_beat", "energy", "sections", "speed", "grade", "width", "walls", "center", "events", "tips", "do"]
 const MOST := {"bytes": 2000000, "items": 4000, "metres": 30000.0}         ## nobody gets to hang the game with a level
 
@@ -84,6 +88,7 @@ static func check(d: Variant, from := MINE) -> PackedStringArray:
 	var m: Variant = d.get("music", "")
 	if not _text(m, 120) or (from != MAIN and m != "" and (m != m.get_file() or ":" in m or "\\" in m or m.get_extension().to_lower() not in ["ogg", "mp3", "wav"])): bad.append("the song has to be a plain file name: ogg, mp3 or wav")
 	if not _num(d.get("gain", -3.0), -40, 6): bad.append("the volume is out of range")
+	if not _num(d.get("opening", 0), 0, 16): bad.append("the opening is 0 to 16 beats")
 	var limits := {"bpm": [40, 400], "metres_per_beat": [4, 40], "end_beat": [8, 4000], "last_beat": [20, 4100]}; var n0 := bad.size()
 	for k in limits: if not _num(d.get(k), limits[k][0], limits[k][1]): bad.append("%s should be %d to %d" % [k.replace("_", " "), limits[k][0], limits[k][1]])
 	if not _num(d.get("jump_beats", 1.5), 0.5, 4): bad.append("jump beats should be 0.5 to 4")

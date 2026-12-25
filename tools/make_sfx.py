@@ -34,3 +34,12 @@ save('close', *room(air(.26, .42, 1400, 9000, 2.4), .2, .2), g=.45)
 save('pad', *room(air(.7, .2, 350, 7500, 1.6)*.2+sweep(70, 210, .7, .5)*np.exp(-tt(.7)*4)*.55+ring((66, 73, 78, 85), .7, 5)*.09, .6, .3), g=.8)
 t = tt(.4); save('burst', *room(noise(.4, 700, 6500)*np.exp(-t*13)*.5+np.sin(2*np.pi*(60*t+2*(1-np.exp(-40*t))))*np.exp(-t*20), .3, .2), g=.7)
 save('perfect', *room(ring((90, 97, 102), .28, 17)*.6+pad(noise(.03, 5000, 14000)*np.exp(-tt(.03)*160), .28)*.12, .4, .3), g=.33)
+# --- the things on the course
+save('flag', *room(pad(noise(.03, 1800, 9000)*np.exp(-tt(.03)*120), .35)*.35+ring((66, 73, 78), .35, 13)*.5, .4, .3), g=.42)
+save('hoop', *room(ring((66, 73, 78, 85), .8, 5.5, .0008)*.32+air(.8, .10, 900, 9000)*.16+pad(sweep(180, 70, .16, .5)*np.exp(-tt(.16)*22), .8)*.7, .8, .35), g=.7)
+d = 1.1; t = tt(d); k = np.zeros(len(t))
+for i in range(46): a = int(rng.uniform(0, .55)**1.7*SR*1.6); f = rng.uniform(1900, 7600); u = tt(.16); q = np.sin(2*np.pi*f*u)*np.exp(-u*rng.uniform(28, 70))*rng.uniform(.15, .7); q = q[:max(0, len(k)-a)]; k[a:a+len(q)] += q      # splinters
+save('shatter', *room(np.tanh(noise(d, 900, 11000)*np.exp(-t*26)*1.3+noise(d, 180, 1500)*np.exp(-t*15)*.8+np.sin(2*np.pi*(52*t+3*(1-np.exp(-34*t))))*np.exp(-t*12)*1.2)+k*.42, .7, .3), g=.85)
+t = tt(.55); save('thud', *room(np.tanh(np.sin(2*np.pi*(36*t+3.6*(1-np.exp(-30*t))))*np.exp(-t*9)*1.6+noise(.55, 160, 2200)*np.exp(-t*17)*.7), .5, .35), g=.8)
+t = tt(.5); save('clank', *room(sum(np.sin(2*np.pi*f*t)*np.exp(-t*q)*a for f, q, a in ((311, 9, .5), (742, 13, .45), (1287, 17, .35), (2110, 24, .25), (3380, 34, .2)))+noise(.5, 1500, 9000)*np.exp(-t*60)*.6+np.sin(2*np.pi*70*t)*np.exp(-t*24)*.8, .3, .2), g=.7)
+d = 2.0; t = tt(d+.25); x = noise(d+.25, 900, 7500)*.6+noise(d+.25, 240, 700)*.35; x = x*(1+.35*filt(rng.normal(size=len(t)), 24)/filt(rng.normal(size=len(t)), 24).std()); x += sum(np.sin(2*np.pi*f*t+3*np.sin(2*np.pi*6.5*t+f))*.12 for f in (742, 1287, 1933)); n = int(d*SR); f = int(.25*SR); u = np.linspace(0, 1, f); x[:f] = x[:f]*np.sqrt(u)+x[n:n+f]*np.sqrt(1-u); save('grind', x[:n], g=.5)      # loops

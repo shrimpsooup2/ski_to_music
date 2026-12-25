@@ -8,6 +8,7 @@ var live: Array[Dictionary] = []; var noise: Texture2D = preload("res://assets/t
 var quad := QuadMesh.new(); var disc := PlaneMesh.new(); var arc_mesh: ArrayMesh
 var aura := MeshInstance3D.new(); var aura_mat: ShaderMaterial; var aura_p := 0.0
 var chunks := MultiMeshInstance3D.new(); var bits: Array[Dictionary] = []
+var splinters := MultiMeshInstance3D.new(); var shards: Array[Dictionary] = []; var glow := MultiMeshInstance3D.new(); var embers: Array[Dictionary] = []      ## broken ice, and sparks off steel
 var ribbon := ImmediateMesh.new(); var trails := [[], []]; var ribbon_on := 0.0
 
 func _mat(n: String) -> ShaderMaterial:
@@ -28,6 +29,8 @@ func setup(s: Skier, c: Camera3D) -> void:
 	aura.mesh = cone; aura_mat = _mat("aura"); aura.material_override = aura_mat; aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; aura.visible = false; add_child(aura)
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; var ice: Mesh = load("res://assets/models/moon_rock_02.obj"); mm.mesh = ice; mm.instance_count = 54; mm.visible_instance_count = 0; chunks.multimesh = mm; chunks.custom_aabb = AABB(Vector3(-5000, -5000, -5000), Vector3(10000, 10000, 10000))
 	var sm := StandardMaterial3D.new(); sm.albedo_color = Color(0.90, 0.94, 1.0); sm.roughness = 0.7; chunks.material_override = sm; add_child(chunks)
+	var im := StandardMaterial3D.new(); im.albedo_color = Color(0.55, 0.82, 0.95); im.roughness = 0.08; im.metallic_specular = 0.9; im.emission_enabled = true; im.emission = Color(0.12, 0.38, 0.52); im.emission_energy_multiplier = 0.55; _swarm(splinters, IceCave._block(1), im, 70)
+	var sb := BoxMesh.new(); sb.size = Vector3(0.022, 0.022, 1.0); var em := StandardMaterial3D.new(); em.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; em.disable_fog = true; em.albedo_color = Color(3.2, 2.0, 0.9); _swarm(glow, sb, em, 90)
 	var ri := MeshInstance3D.new(); ri.mesh = ribbon; var rm := StandardMaterial3D.new(); rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; rm.vertex_color_use_as_albedo = true; rm.cull_mode = BaseMaterial3D.CULL_DISABLED; rm.disable_fog = true; ri.material_override = rm; ri.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; ri.extra_cull_margin = 200.0; add_child(ri)
 
 # ---- vocabulary
@@ -44,7 +47,19 @@ func debris(at: Vector3, n: int, power: float) -> void:
 	for i in n:
 		if bits.size() >= 54: bits.pop_front()
 		var a := randf() * TAU; var o := randf_range(0.3, 1.0); bits.append({"p": at + Vector3(cos(a), 0.1, sin(a)) * 0.6, "v": Vector3(cos(a) * o * power * 0.75, randf_range(0.5, 1.25) * power, sin(a) * o * power * 0.6), "r": Vector3(randf(), randf(), randf()).normalized(), "w": randf_range(6, 20), "a": randf() * TAU, "s": pow(randf(), 2.2) * 0.17 + 0.035, "t": 0.0})
+func _swarm(mi: MultiMeshInstance3D, mesh: Mesh, mat: Material, n: int) -> void:
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh; mm.instance_count = n; mm.visible_instance_count = 0; mi.multimesh = mm; mi.material_override = mat; mi.custom_aabb = chunks.custom_aabb; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
+## a wall of ice flying apart: from the whole width at once, most of it thrown ahead of you
+func shatter(at: Vector3, half: float) -> void:
+	for i in 70:
+		var x := randf_range(-1.0, 1.0); shards.append({"p": at + Vector3(x * half, randf_range(0.1, 2.6), randf_range(-0.6, 0.6)), "v": Vector3(x * 9.0 + randfn(0.0, 3.0), randf_range(3.0, 15.0), randf_range(-13.0, 5.0)), "r": Vector3(randfn(0.0, 1.0), randfn(0.0, 1.0), randfn(0.0, 1.0)).normalized(), "w": randf_range(4, 16), "a": randf() * TAU, "s": pow(randf(), 2.0) * 0.50 + 0.07, "t": 0.0})
+	while shards.size() > 70: shards.pop_front()
+## d: which way they are thrown, m/s
+func sparks(at: Vector3, n: int, d: Vector3, wild := 3.0) -> void:
+	for i in n: embers.append({"p": at + Vector3(randfn(0.0, 0.10), 0.02, randfn(0.0, 0.12)), "v": d * randf_range(0.5, 1.3) + Vector3(randfn(0.0, 1.0), absf(randfn(0.0, 1.0)) * 1.2, randfn(0.0, 1.0)) * wild, "t": 0.0, "l": randf_range(0.12, 0.38)})
+	while embers.size() > 90: embers.pop_front()
 func clear() -> void:
+	shards.clear(); embers.clear(); splinters.multimesh.visible_instance_count = 0; glow.multimesh.visible_instance_count = 0
 	for e in live: e.n.queue_free()
 	live.clear(); bits.clear(); trails = [[], []]; ribbon.clear_surfaces(); chunks.multimesh.visible_instance_count = 0
 
@@ -60,6 +75,14 @@ func tick(dt: float, move: Vector3, dive: float, ribbons: bool, vel: Vector3) ->
 	for i in bits.size():
 		var b := bits[i]; b.t += dt; b.v.y -= 30.0 * dt; b.p += b.v * dt + move * 0.80; b.a += b.w * dt; mm.set_instance_transform(i, Transform3D(Basis(b.r, b.a).scaled(Vector3.ONE * b.s * (1.0 - smoothstep(0.6, 0.9, b.t))), b.p))
 	mm.visible_instance_count = bits.size()
+	var sm := splinters.multimesh; shards = shards.filter(func(b): return b.t < 1.1)
+	for i in shards.size():
+		var b := shards[i]; b.t += dt; b.v.y -= 30.0 * dt; b.p += b.v * dt + move * 0.62; b.a += b.w * dt; sm.set_instance_transform(i, Transform3D(Basis(b.r, b.a).scaled(Vector3(1.0, 1.5, 0.7) * b.s * (1.0 - smoothstep(0.75, 1.1, b.t))), b.p))
+	sm.visible_instance_count = shards.size()
+	var gm := glow.multimesh; embers = embers.filter(func(b): return b.t < b.l)
+	for i in embers.size():
+		var b := embers[i]; b.t += dt; b.v.y -= 16.0 * dt; b.p += b.v * dt + move * 0.80; var z: Vector3 = b.v.normalized(); var xx := z.cross(Vector3.UP if absf(z.y) < 0.95 else Vector3.RIGHT).normalized(); var f: float = 1.0 - b.t / b.l; gm.set_instance_transform(i, Transform3D(Basis(xx * f, xx.cross(z) * f, z * clampf(b.v.length() * 0.035, 0.08, 0.6)), b.p))
+	gm.visible_instance_count = embers.size()
 	aura_p = lerpf(aura_p, dive, 1.0 - exp(-20.0 * dt)); aura.visible = aura_p > 0.03; aura_mat.set_shader_parameter("power", aura_p); aura_mat.set_shader_parameter("accent", accent)
 	if aura.visible and vel.length() > 1.0: aura.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, vel.normalized())), skier.global_position + Vector3(0, 0.9, 0) - vel.normalized() * 1.1)
 	_ribbons(dt, ribbons, move)

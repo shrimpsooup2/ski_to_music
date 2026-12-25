@@ -4,20 +4,23 @@ A rhythm game about going down a mountain. Realistic alps, anime impacts, one or
 
 Open the folder in Godot 4.4 or newer and press F5.
 
-**The song is not in this repo.** The main level is made for "Shiawase" by Dion Timmer, which is a commercial release. Add your own copy (needs ffmpeg), then open the project again:
+Three levels: **black snow** (green, start here), **first tracks** (blue) and **shiawase** (black).
+
+**One song is not in this repo.** The last level is made for "Shiawase" by Dion Timmer, which is a commercial release. Add your own copy (needs ffmpeg), then open the project again:
 
 ```
 tools/add_song.sh path/to/shiawase.mp3
 ```
 
-Without it that level runs in silence. The other one, first tracks, comes with its own music.
+Without it that level runs in silence. The other two come with their music.
 
 | Keys | |
 | --- | --- |
 | A D | turn |
 | Shift + A D | turn harder |
-| Space | jump (always lasts exactly two beats) |
+| Space | jump (always lasts the same number of beats) |
 | W A S D in the air | steer |
+| Space + A D on a rail | jump across to the next one |
 | Shift + W / S / A / D in the air | dive / float / drop diagonally |
 | Space held + S in the air | double jump |
 | Space held + W, A or D in the air | slam down, down-left, down-right |
@@ -28,9 +31,13 @@ Without it that level runs in silence. The other one, first tracks, comes with i
 
 Distance down the hill is a function of song time (`scripts/track.gd`), so the course cannot drift off the music. Ramps are written as "land N beats later" and the launch speed is solved from that. Speed pads are part of the course's speed curve for the same reason.
 
+## What is on the course
+
+Corridors, logs, rocks, crevasses, ramps, rollers, banners to slam under, and since black snow also: slalom gates (missing one costs nothing), rails to slide along and jump between, rings in the air that throw you on to the next one, walls of ice that only a slam breaks, and blocks and trees that come down in front of you on the beat. Bright orange means "go here". How each of them behaves is in `scripts/sim.gd`, how it looks and moves is in `scripts/things.gd`.
+
 ## Making a level
 
-A level is one JSON file in `levels`, and `levels/main.json` lists the built-in ones in order. `id`, `title`, `artist`, `author` and `piste` (green, blue, red or black: how hard it is) say what it is, the rest is the course. `shiawase.json` is written by `tools/make_shiawase.py`, where each line is a move on a beat; `first_tracks.json` is a shorter, easier one written by hand. Everything is `[beat, value]`: `speed`, `grade` (steepness), `width` (half width in metres), `center` (where the corridor goes), `walls` (forest, canyon, cave, ridge), `sections` (checkpoints, and the time of day and weather for that part) `energy` (how hard the world pumps) and `events` (kicker, gap, log, rock, tree, fin, arch, pillar, roll, pad, snowman, gate). `do` is what the autopilot presses, used to prove the level can be finished.
+A level is one JSON file in `levels`, and `levels/main.json` lists the built-in ones in order. `id`, `title`, `artist`, `author` and `piste` (green, blue, red or black: how hard it is) say what it is, the rest is the course. `opening` is for songs that start quietly: how many beats the camera takes from the title to the ride. `black_snow.json` and `shiawase.json` are written by `tools/make_black_snow.py` and `tools/make_shiawase.py`, where each line is a move on a beat; `first_tracks.json` is a shorter, easier one written by hand. Everything is `[beat, value]`: `speed`, `grade` (steepness), `width` (half width in metres), `center` (where the corridor goes), `walls` (forest, canyon, cave, ridge), `sections` (checkpoints, and the time of day and weather for that part) `energy` (how hard the world pumps) and `events` (kicker, gap, log, rock, tree, fin, arch, pillar, roll, pad, snowman, gate). `do` is what the autopilot presses, used to prove the level can be finished.
 
 ## How the game is put together
 
@@ -48,7 +55,7 @@ main.tscn -> App ----- one Game at a time: a ride down one Level
 | a menu page | a `Screen` in `scripts/ui`, its name in `App.SCREENS` |
 | something to wear | a line in `Gear.ITEMS` (`scripts/data/gear.gd`), for a new body shape also its mesh in `Figure`. A whole new slot also needs a line in `Skier.wear()` |
 | a setting | a default in `Profile.FRESH`, a line in `settings_screen.gd`, its effect in `App.settle()` |
-| a kind of obstacle | `Level.THINGS`, then `Track`, `World` and `SkiSim` |
+| a kind of obstacle | `Level.THINGS`, then `Track` (where it is), `SkiSim` (what it does), `Things` or `World` (how it looks), and `SkiBot` if the autopilot has to steer for it |
 | editor tools | `scripts/ui/editor_screen.gd`. They change the level through `Draft`, which has undo, checks and saving |
 | the level server | a `Host` in `scripts/data/online.gd`: browse, fetch, publish |
 
@@ -61,7 +68,7 @@ Levels come from three places, main, yours and online, and all go through `Level
 - `scripts/data`: levels, saves, gear, online. No nodes, no drawing.
 - `scripts/ui`: every page. `ui.gd` is the look, `item.gd` one line of a menu, `screen.gd` what all pages share.
 - `scripts/sim.gd`: all movement. Tuning constants are at the top.
-- `scripts/world.gd`: terrain, forest and props.
+- `scripts/world.gd`: terrain, forest and props. `scripts/things.gd`: the props that move, light up or break.
 - `scripts/ice_cave.gd` and `shaders/cave*.gdshader`: the glacier cave: one skin of melted cups, lit through the ice and from its mouths and melt shafts. `shaders/cave_ice.gdshaderinc` is the ice itself, also used for the walls of crevasses. `tools/make_ice.py` bakes the cups.
 - `scripts/moods.gd`: time of day, light and weather for each part of a song. `scripts/weather.gd`: snow, wind, mist and lightning.
 - `scripts/skier.gd`: the rider. Every part of its motion is a stiff spring. It floats above its skis or snowboard (`FLOAT`), nothing ties them together. What it wears never changes how it rides.
@@ -79,8 +86,10 @@ Levels come from three places, main, yours and online, and all go through `Level
 ```
 godot --headless -s tests/run_bot.gd         # every checkpoint can be finished
 godot --headless -s tests/test_controls.gd   # the controls do what the table says
+godot --headless -s tests/test_things.gd     # the rules of rails, rings, ice walls and everything that falls
 godot --headless -s tests/test_app.gd        # menus, levels, saves, drafts, online
 godot --headless -s tests/sloppy.gd          # how forgiving it is with slow, mistimed input
+godot --headless -s tests/novice.gd          # how often a beginner crashes, part by part (add -- level=black_snow skill=0, 1 or 2)
 ```
 
 `tools/pages.gd` takes a picture of every page. `tools/build_web.sh` makes the browser version in `build/site`. `tools/record.sh run.mp4` films a full autopilot run (add `960x540 30 fast` for a quick, rougher one).
@@ -88,5 +97,7 @@ godot --headless -s tests/sloppy.gd          # how forgiving it is with slow, mi
 ## Credits
 
 Snow, rock, bark, needle and sky images and the rock models: Poly Haven, CC0. Font: Outfit, SIL Open Font License. Mountain shapes: Terrain Tiles on AWS (Mapzen, with EU-DEM and SRTM data; EU-DEM produced using Copernicus data and information funded by the European Union). Sound effects, the first_tracks song, the ice cave's cup texture and the wear on the skis are generated by the scripts in `tools`.
+
+"Black Snow" ([Newgrounds audio 366026](https://www.newgrounds.com/audio/listen/366026)) is used here with permission from the artist, for this game. All rights stay with them: that permission does not cover other projects.
 
 "Shiawase" by Dion Timmer (Monstercat) is not included and not covered by any licence here: get permission before you publish the game or a video with it.

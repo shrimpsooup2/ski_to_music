@@ -3,11 +3,11 @@ extends Node
 ## The whole thing. Holds one Game (a ride through one level) and puts the menus in front of it.
 ## The menus follow the game: whatever starts, pauses or finishes a ride, the right page shows up by itself.
 
-const START := "main/shiawase"             ## behind the title the first time you play
+const START := "main/black_snow"           ## behind the title the first time you play
 var SCREENS := {"title": TitleScreen, "levels": LevelsScreen, "gear": GearScreen, "editor": EditorScreen, "settings": SettingsScreen, "pause": PauseScreen, "result": ResultScreen}
 var game: Game; var screen: Screen; var home := "levels"                   ## where leaving a ride brings you
 var trail: Array[Dictionary] = []                                          ## pages you came through: {"name", "args"}
-var layer := CanvasLayer.new(); var movie := false; var busy := false; var _click := AudioStreamPlayer.new()
+var layer := CanvasLayer.new(); var movie := false; var busy := false; var _click := AudioStreamPlayer.new(); var _hum := AudioStreamPlayer.new()
 
 func _ready() -> void:
 	var o := {}
@@ -24,6 +24,12 @@ func _sound() -> void:
 	for n in ["music", "fx"]: if AudioServer.get_bus_index(n) < 0: AudioServer.add_bus(); AudioServer.set_bus_name(AudioServer.bus_count - 1, n)
 	if AudioServer.get_bus_effect_count(0) == 0: var lim := AudioEffectHardLimiter.new(); lim.ceiling_db = -0.6; lim.release = 0.08; AudioServer.add_bus_effect(0, lim)
 	_click.stream = load("res://assets/audio/close.ogg"); _click.bus = "fx"; _click.volume_db = -17.0; _click.pitch_scale = 1.5; add_child(_click)
+	var h: AudioStreamOggVorbis = load("res://assets/audio/title.ogg"); h.loop = true; _hum.stream = h; _hum.bus = "music"; _hum.volume_db = -60.0; add_child(_hum)
+func _process(dt: float) -> void:          # the quiet part of the first song, behind the menus. Gone in a moment when a ride starts
+	var on := game != null and game.mode == "title" and not movie
+	if on and not _hum.playing: _hum.play()
+	_hum.volume_db = move_toward(_hum.volume_db, -5.0 if on else -60.0, dt * (26.0 if on else 190.0))
+	if not on and _hum.playing and _hum.volume_db < -59.0: _hum.stop()
 func _keys() -> void:                      # menus also listen to wasd
 	for q in [["ui_up", KEY_W], ["ui_down", KEY_S], ["ui_left", KEY_A], ["ui_right", KEY_D]]: var e := InputEventKey.new(); e.physical_keycode = q[1]; if not InputMap.action_has_event(q[0], e): InputMap.action_add_event(q[0], e)
 func settle() -> void:                     ## puts the settings into effect

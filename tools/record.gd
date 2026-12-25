@@ -29,7 +29,7 @@ func _run() -> void:
 		g.song = song; g.hist.clear(); g._remember(); g._place(0.0); g._camera(10.0); g.hud.fade = 0.0
 		for q in g.track.data.sections: if g.sim.beat() >= q.b: g.checkpoint = q.b
 	while last < 0 or n <= last:
-		if n == n0: g.use_bot = true; g.tries = 1; g._go(0.0, false)
+		if n == n0: g.use_bot = true; g.start()
 		if g.mode == "win" and last < 0: last = n + int(OUTRO * fps)
 		RenderingServer.render_loop_enabled = out == "" or n >= a - fps      # one second of run-up so particles are already flying
 		if out != "" and n > b: break
