@@ -348,7 +348,7 @@ func _camera(dt: float) -> void:
 		cam_pos.y = lerpf(cam_pos.y + dy, want.y, fy); cam_look = Vector3(lerpf(cam_look.x, look.x, fx), lerpf(cam_look.y + dy, look.y, fy), look.z if mode == "play" and title_f <= 0.0 else lerpf(cam_look.z, look.z, fx))
 		cam_roll = lerpf(cam_roll, -sim.vx * 0.0052, 1.0 - exp(-10.0 * dt)) if mode == "play" else lerpf(cam_roll, 0.12, fx)
 	var at := cam_pos; var to := cam_look
-	if slow > 0.0 and title_f > 0.0 and mode == "play":      # a slow opening: the camera lets you go, then comes after you
+	if slow > 0.0 and title_f > 0.0 and mode == "play" and shot.size() == 2:      # a slow opening: the camera lets you go, then comes after you
 		var u := 1.0 - title_f; u = u * u * u * (u * (u * 6.0 - 15.0) + 10.0); at = (shot[0] as Vector3).lerp(at, u) + Vector3(0, sin(u * PI) * 1.2, 0); to = (shot[1] as Vector3).lerp(to, u)
 	cam.position = at; if at.distance_to(to) > 0.1: cam.look_at(to, Vector3.UP)
 	trauma = maxf(0.0, trauma - dt * 3.0); var q := trauma * trauma; var n := Time.get_ticks_msec() * 0.001 if not movie else song

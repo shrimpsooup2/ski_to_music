@@ -38,7 +38,7 @@ dl{display:grid;grid-template-columns:auto auto;gap:2px 22px;margin:0;font-size:
 <script>
 {
 const $ = id => document.getElementById(id), go = $('go'), note = $('note');
-const ELSEWHERE = '';   // a public address of the game, offered to visitors who do not get its files here
+const ELSEWHERE = 'https://shrimpsooup2.github.io/ski_to_music/';   // a public address of the game, offered to visitors who do not get its files here
 let failed = false;
 const fail = m => { failed = true; note.textContent = m; go.textContent = 'could not start'; };
 // nothing but fingers: a phone or a tablet. ski_room is what the game reads and sets (scripts/touch.gd, scripts/thrift.gd)
