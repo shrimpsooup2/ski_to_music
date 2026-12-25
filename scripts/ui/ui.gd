@@ -1,7 +1,8 @@
 class_name Ui
 ## The look of every screen: one typeface, white on dark, lowercase, no boxes. Change it here and it changes everywhere.
 
-const INK := Color(0.035, 0.045, 0.065); const M := 56.0        ## background, margin around every screen
+const INK := Color(0.035, 0.045, 0.065); const MARGIN := 56.0        ## background, margin around every screen
+static var M := MARGIN                                                ## the margin in use, wider next to a notch (see Touch.fit)
 static var _fonts := {}
 
 static func font(weight := 400, tracking := 0) -> FontVariation:

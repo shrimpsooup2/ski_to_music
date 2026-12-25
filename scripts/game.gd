@@ -107,7 +107,7 @@ func _notification(w: int) -> void:
 
 func _keys() -> int:
 	if use_bot: return bot.input(sim)
-	var k := 0
+	var k := Touch.bits()
 	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT): k |= SkiSim.L
 	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT): k |= SkiSim.R
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP): k |= SkiSim.U
@@ -135,7 +135,7 @@ func _process(dt: float) -> void:
 			_clock(dt)
 			if use_bot:
 				while sim.alive and sim.t + SkiSim.DT <= song: sim.step(bot.input(sim))
-			else: sim.run_to(song, _keys())
+			else: Touch.play(sim, song); sim.run_to(song, _keys())
 			for e in sim.log: _event(e)
 			sim.log.clear(); _remember(); hud.fade = maxf(0.0, hud.fade - dt * 5.0)
 			for q in track.data.sections: if sim.beat() >= q.b and q.b > checkpoint: checkpoint = q.b

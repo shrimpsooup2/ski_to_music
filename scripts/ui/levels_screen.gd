@@ -15,7 +15,7 @@ func build() -> void:
 		var a := 1.0 if k == args.tab else 0.38; b.add_theme_color_override("font_color", Color(1, 1, 1, a)); b.add_theme_color_override("font_hover_color", Color(1, 1, 1, maxf(a, 0.75))); b.pressed.connect(tab.bind(k)); tabs.add_child(b)
 	list = Library.list(args.tab)
 	var scroll := ScrollContainer.new(); scroll.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE); scroll.offset_left = Ui.M; scroll.offset_right = Ui.M + 470.0; scroll.offset_top = 150.0; scroll.offset_bottom = -Ui.M
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER; scroll.follow_focus = true; add_child(scroll); scroll.add_child(rows); rows.add_theme_constant_override("separation", 6)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER; scroll.follow_focus = true; scroll.scroll_deadzone = 12; add_child(scroll); scroll.add_child(rows); rows.add_theme_constant_override("separation", 6)
 	for l in list:
 		var r := Profile.run(l) if l.ok() else {}; var how := "broken" if not l.ok() else ("done" if r.done else ("%d%%" % int(r.best * 100.0) if r.best > 0.0 else ""))
 		var i := Item.make(l.title(), ride.bind(l), 30, 460.0).with(how); i.piste = l.about("piste"); rows.add_child(i)

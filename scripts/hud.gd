@@ -2,7 +2,7 @@ class_name Hud
 extends Control
 ## What you see while riding: a segmented line for the song, a hint the first time you need a move, and nothing else. Menus live in scripts/ui.
 
-const INK := Ui.INK; const M := Ui.M
+const INK := Ui.INK; var M: float: get = _m
 var light: FontVariation; var reg: FontVariation; var semi: FontVariation
 var title := ""
 var mode := "load"; var load_f := 0.0; var progress := 0.0; var marks: Array = []; var tip := {}; var _shown := {}; var tip_a := 0.0
@@ -14,6 +14,7 @@ func tick(dt: float) -> void:
 	position = Vector2.ZERO; size = get_viewport_rect().size; t += dt; note_a = maxf(0.0, note_a - dt)
 	if not tip.is_empty(): _shown = tip
 	tip_a = move_toward(tip_a, 0.0 if tip.is_empty() else 1.0, dt * 7.0); queue_redraw()
+func _m() -> float: return Ui.M
 func say(s: String) -> void: note = s; note_a = 1.4
 func show_mode(m: String) -> void: mode = m; t = 0.0
 
@@ -50,5 +51,5 @@ func _pill(at: Vector2, parts: Array, a: float) -> void:
 	for q in parts: _t(q[0], x, at.y + 6.5, q[1], PX, q[2] * a); x += _w(q[0], q[1], PX) + G
 func _hint(at: Vector2, keys: String, text: String, a: float) -> void:   # words in capitals in the level file are keys
 	var parts := []
-	for k in keys.split(" "): parts.append([semi, k.to_lower(), 1.0] if k == k.to_upper() else [reg, k, 0.6])
+	for k in Touch.words(keys).split(" "): parts.append([semi, k.to_lower(), 1.0] if k == k.to_upper() else [reg, k, 0.6])
 	parts.append([reg, " " + text, 0.75]); _pill(at + Vector2(0, (1.0 - a) * 8.0), parts, a)
