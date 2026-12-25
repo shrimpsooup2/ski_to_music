@@ -13,8 +13,9 @@ func _run() -> void:
 		if q.begins_with("a="): a = int(q.substr(2))
 		if q.begins_with("b="): b = int(q.substr(2))
 	await process_frame; seed(7)
-	var g: Node = load("res://main.tscn").instantiate(); g.movie = true; root.add_child(g)
-	while g.mode == "load": await process_frame
+	var app: Node = load("res://main.tscn").instantiate(); app.movie = true; root.add_child(app)
+	while app.screen == null: await process_frame
+	var g: Node = app.game
 	var fast := "fast" in OS.get_cmdline_user_args()
 	if fast: _lighten(g)
 	g.hud.fade = 1.0; g.hud.t = 0.0; seed(7); var pipe := {}; var n := 0; var last := -1; var white := 0

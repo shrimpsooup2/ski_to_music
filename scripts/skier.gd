@@ -39,6 +39,10 @@ func _ski() -> ArrayMesh:   # shaped ski: wide shovel, narrow waist, turned-up t
 	st.generate_normals(); return st.commit()
 
 func kick(ch: int, vel: float) -> void: v[ch] += vel
+## o: what Gear.outfit() says, slot -> item. Each slot is put on here and nowhere else.
+func wear(o: Dictionary) -> void:
+	mat.set_shader_parameter("color", o.body.color)
+	for m in ski_mat: m.set_shader_parameter("tint", o.skis.tint)
 ## a shove in m/s, x sideways, y up, z backwards
 func knock(d: Vector3) -> void: sway_v += Vector2(d.x, d.z) * 0.55; curl_v -= Vector2(d.x, d.z) * 0.9; v[SQUASH] += d.y * 0.6; ripple = maxf(ripple * exp(-ripple_t * 5.0), clampf(d.length() * 0.012, 0.0, 0.09)); ripple_t = 0.0
 func hop() -> void: ripple = 0.08; ripple_t = 0.0; sway_v += Vector2(turn * 0.8, 1.9); curl_v.y -= 1.6; p[SQUASH] = 0.62; v[SQUASH] = 21.0; p[LIFT] = 0.0

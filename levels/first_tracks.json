@@ -1,5 +1,5 @@
 {
-  "title": "First Tracks", "music": "res://assets/audio/first_tracks.ogg",
+  "format": 1, "id": "first_tracks", "title": "first tracks", "artist": "ski to music", "author": "ski to music", "piste": "blue", "music": "res://assets/audio/first_tracks.ogg",
   "bpm": 126, "metres_per_beat": 15.5, "end_beat": 208, "last_beat": 236,
 
   "energy": [[0,0.5],[48,0.7],[60,0.1],[64,1.0],[96,0.35],[112,0.6],[128,0.7],[140,0.1],[144,1.0],[192,0.55]],

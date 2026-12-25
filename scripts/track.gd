@@ -29,9 +29,9 @@ var kickers: Array[Dictionary] = []
 var gaps: Array[Dictionary] = []
 
 static func load_level(path: String) -> Track:
-	var t := Track.new()
-	t._build(JSON.parse_string(FileAccess.get_file_as_string(path)))
-	return t
+	return from(JSON.parse_string(FileAccess.get_file_as_string(path)))
+static func from(d: Dictionary) -> Track:
+	var t := Track.new(); t._build(d); return t
 
 static func _keys(k: Array, b: float, smooth := false) -> float:
 	if b <= k[0][0]: return k[0][1]

@@ -81,7 +81,7 @@ E(512, 'finish')
 
 SEC = [(0,'bluehour'),(32,'dawn',10),(48,'dawn'),(64,'dawn'),(80,'gather',10),(96,'storm',6),(112,'storm'),(128,'storm'),(144,'storm'),(160,'day',5),(176,'day'),(192,'day'),(208,'day'),(220,'cave',2),(240,'cave'),(256,'dusk',2),(272,'dusk'),(288,'dusk'),(304,'dusk'),(320,'night',15),(336,'night'),(352,'night'),(368,'night'),(384,'nightstorm',5),(400,'nightstorm'),(416,'nightstorm'),(432,'nightstorm'),(448,'crimson',1.5),(464,'crimson'),(480,'crimson'),(496,'crimson'),(512,'sunrise',4)]
 L = {
- "title": "shiawase", "artist": "dion timmer", "music": "res://assets/audio/shiawase.ogg", "gain": -6.0, "bpm": 150, "jump_beats": 2, "metres_per_beat": 15.5, "end_beat": 512, "last_beat": 542,
+ "format": 1, "id": "shiawase", "title": "shiawase", "artist": "dion timmer", "author": "ski to music", "piste": "black", "music": "res://assets/audio/shiawase.ogg", "gain": -6.0, "bpm": 150, "jump_beats": 2, "metres_per_beat": 15.5, "end_beat": 512, "last_beat": 542,
  "energy": [[0,.15],[32,.45],[80,.6],[88,.75],[92,0],[96,1],[160,.4],[168,1],[220,.15],[252,.3],[256,.45],[304,.6],[312,.75],[316,0],[320,1],[384,.4],[392,1],[448,1.15],[508,.3],[512,0]],
  "sections": [dict(b=q[0], sky=q[1], **({'lead': q[2]} if len(q) > 2 else {})) for q in SEC],
  "speed": [[0,.05],[4,.7],[28,.8],[32,.9],[78,.95],[92,1.05],[96,1.15],[158,1.15],[168,1.2],[218,1.2],[222,.92],[250,.95],[256,1.0],[302,1.0],[316,1.08],[320,1.2],[446,1.24],[449,1.34],[510,1.38],[514,1.1],[521,.6],[529,.05]],

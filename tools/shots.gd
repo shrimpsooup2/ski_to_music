@@ -13,14 +13,15 @@ func _run() -> void:
 		if a == "poster": title = true; poster = true
 	DirAccess.make_dir_recursive_absolute(out)
 	await process_frame
-	var g: Node = load("res://main.tscn").instantiate(); g.movie = true; root.add_child(g)
+	var app: Node = load("res://main.tscn").instantiate(); app.movie = true; root.add_child(app)
 	var t0 := Time.get_ticks_msec()
-	while g.mode == "load": await process_frame
+	while app.screen == null: await process_frame
+	var g: Node = app.game
 	print("rror: load ms ", Time.get_ticks_msec() - t0)
 	if title:
 		for i in 25: await process_frame
-		if poster: g.hud.visible = false; await process_frame
-		await _save(out, "title"); g.hud.visible = true
+		if poster: g.hud.visible = false; app.layer.visible = false; await process_frame
+		await _save(out, "title"); g.hud.visible = true; app.layer.visible = true
 	g.use_bot = true
 	for b: float in at:
 		var start := 0.0
@@ -31,7 +32,7 @@ func _run() -> void:
 		while g.song / g.track.spb < b and g.mode == "play": await process_frame
 		if "tips" in OS.get_cmdline_user_args(): g.use_bot = false; for i in 6: await process_frame
 		if "win" in OS.get_cmdline_user_args(): g._win(); for i in 80: await process_frame
-		if "pause" in OS.get_cmdline_user_args(): g.mode = "pause"; g.hud.show_mode("pause"); for i in 12: await process_frame
+		if "pause" in OS.get_cmdline_user_args(): g.pause(); for i in 12: await process_frame
 		if die != "": g.deaths = 2 if "joke" in OS.get_cmdline_user_args() else 0
 		if die != "": g._event({"k": "die", "why": die, "x": g.sim.x, "y": g.sim.y, "s": g.sim.s, "b": b}); g.sim.alive = false; for i in 14: await process_frame
 		for i in strip: await _save(out, "%06.2f_%d" % [b, i]); if strip > 1: await process_frame

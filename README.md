@@ -10,7 +10,7 @@ Open the folder in Godot 4.4 or newer and press F5.
 tools/add_song.sh path/to/shiawase.mp3
 ```
 
-Without it the level runs in silence. To play the level that comes with its own music, set `LEVEL` in `scripts/game.gd` to `res://levels/first_tracks.json`.
+Without it that level runs in silence. The other one, first tracks, comes with its own music.
 
 | Keys | |
 | --- | --- |
@@ -22,6 +22,7 @@ Without it the level runs in silence. To play the level that comes with its own 
 | Space held + S in the air | double jump |
 | Space held + W, A or D in the air | slam down, down-left, down-right |
 | Esc, R, M, F | pause, start over, mute, softer flashes |
+| Arrows or WASD, Enter or Space, Esc | menus (the mouse works too) |
 
 ## How it stays on the beat
 
@@ -29,10 +30,36 @@ Distance down the hill is a function of song time (`scripts/track.gd`), so the c
 
 ## Making a level
 
-A level is one JSON file in `levels`, and `LEVEL` in `scripts/game.gd` picks the one to play. `shiawase.json` is written by `tools/make_shiawase.py`, where each line is a move on a beat; `first_tracks.json` is a shorter, easier one written by hand. Everything is `[beat, value]`: `speed`, `grade` (steepness), `width` (half width in metres), `center` (where the corridor goes), `walls` (forest, canyon, cave, ridge), `sections` (checkpoints, and the time of day and weather for that part) `energy` (how hard the world pumps) and `events` (kicker, gap, log, rock, tree, fin, arch, pillar, roll, pad, snowman, gate). `do` is what the autopilot presses, used to prove the level can be finished.
+A level is one JSON file in `levels`, and `levels/main.json` lists the built-in ones in order. `id`, `title`, `artist`, `author` and `piste` (green, blue, red or black: how hard it is) say what it is, the rest is the course. `shiawase.json` is written by `tools/make_shiawase.py`, where each line is a move on a beat; `first_tracks.json` is a shorter, easier one written by hand. Everything is `[beat, value]`: `speed`, `grade` (steepness), `width` (half width in metres), `center` (where the corridor goes), `walls` (forest, canyon, cave, ridge), `sections` (checkpoints, and the time of day and weather for that part) `energy` (how hard the world pumps) and `events` (kicker, gap, log, rock, tree, fin, arch, pillar, roll, pad, snowman, gate). `do` is what the autopilot presses, used to prove the level can be finished.
+
+## How the game is put together
+
+```
+main.tscn -> App ----- one Game at a time: a ride down one Level
+              |
+              +------- one Screen at a time, in front of it
+```
+
+`App` (`scripts/app.gd`) opens levels and shows pages. `Game` only knows how to ride the level it was given; it reports `play`, `pause`, `win` and so on, and the pages follow. Anything new has one place to go:
+
+| To add | Where |
+| --- | --- |
+| a built-in level | a file in `levels`, its id in `levels/main.json` |
+| a menu page | a `Screen` in `scripts/ui`, its name in `App.SCREENS` |
+| something to wear | a line in `Gear.ITEMS` (`scripts/data/gear.gd`). A whole new slot also needs a line in `Skier.wear()` |
+| a setting | a default in `Profile.FRESH`, a line in `settings_screen.gd`, its effect in `App.settle()` |
+| a kind of obstacle | `Level.THINGS`, then `Track`, `World` and `SkiSim` |
+| editor tools | `scripts/ui/editor_screen.gd`. They change the level through `Draft`, which has undo, checks and saving |
+| the level server | a `Host` in `scripts/data/online.gd`: browse, fetch, publish |
+
+**Built:** the menus, main levels, progress, settings, and the ground under the rest. **Not built yet:** the editor's tools (the page shows a level and rides from any beat), more things to wear, and the server.
+
+Levels come from three places, main, yours and online, and all go through `Level.check()`, so a broken or hostile file is refused with a reason instead of crashing the game. Your own live in the user folder as `levels/<id>/level.json` with the song beside it. Online levels only name their song: song files are never sent or fetched, everybody adds their own copy to `songs` in the user folder. You can only publish a level you have finished yourself, and changing a course resets the record on it.
 
 ## Where things are
 
+- `scripts/data`: levels, saves, gear, online. No nodes, no drawing.
+- `scripts/ui`: every page. `ui.gd` is the look, `item.gd` one line of a menu, `screen.gd` what all pages share.
 - `scripts/sim.gd`: all movement. Tuning constants are at the top.
 - `scripts/world.gd`: terrain, forest and props.
 - `scripts/moods.gd`: time of day, light and weather for each part of a song. `scripts/weather.gd`: snow, wind, mist and lightning.
@@ -40,8 +67,8 @@ A level is one JSON file in `levels`, and `LEVEL` in `scripts/game.gd` picks the
 - `scripts/fx.gd` and `shaders/fx_*`: impact effects in the scene: shock rings, blades of light, afterimages, snow plumes.
 - `scripts/overlay.gd`: screen-space strokes and glints. `shaders/post.gdshader`: impact frames, light shafts, film grade.
 - `scripts/cloud_sea.gd`: the sea of clouds. `scripts/mountains.gd`: the skyline. `tools/make_mountains.py`: bakes the skyline from real elevation data around Zermatt.
-- `scripts/hud.gd`: all interface text.
-- `scripts/game.gd`: puts it together: camera, hit-stop, sound, death messages.
+- `scripts/hud.gd`: what you see while riding.
+- `scripts/game.gd`: puts a ride together: camera, hit-stop, sound, death messages.
 - `tools/make_music.py`: synthesises the first_tracks song and the wind. `tools/make_sfx.py`: every other sound (both need numpy and ffmpeg).
 
 ## Checks
@@ -49,10 +76,11 @@ A level is one JSON file in `levels`, and `LEVEL` in `scripts/game.gd` picks the
 ```
 godot --headless -s tests/run_bot.gd         # every checkpoint can be finished
 godot --headless -s tests/test_controls.gd   # the controls do what the table says
+godot --headless -s tests/test_app.gd        # menus, levels, saves, drafts, online
 godot --headless -s tests/sloppy.gd          # how forgiving it is with slow, mistimed input
 ```
 
-`tools/build_web.sh` makes the browser version in `build/site`. `tools/record.sh run.mp4` films a full autopilot run (add `960x540 30 fast` for a quick, rougher one).
+`tools/pages.gd` takes a picture of every page. `tools/build_web.sh` makes the browser version in `build/site`. `tools/record.sh run.mp4` films a full autopilot run (add `960x540 30 fast` for a quick, rougher one).
 
 ## Credits
 

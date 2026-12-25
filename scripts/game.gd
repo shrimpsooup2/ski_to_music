@@ -1,8 +1,9 @@
+class_name Game
 extends Node3D
-## ski to music. Glue: input -> SkiSim -> skier, camera, effects, sound.
+## One ride down one level. Glue: input -> SkiSim -> skier, camera, effects, sound. App decides which level and shows the menus.
 ## The song is the clock. sim time == song time, always.
 
-const LEVEL := "res://levels/shiawase.json"
+signal turned(mode: String)
 ## A crash normally just shows how far you got. Once in a while it shows one of these instead.
 const JOKE_EVERY := 6
 const JOKES := {
@@ -18,7 +19,12 @@ var track: Track; var sim: SkiSim; var bot: SkiBot; var world := World.new(); va
 var cam := Camera3D.new(); var fx := Fx.new(); var over := Overlay.new(); var hud := Hud.new(); var post := ColorRect.new(); var pm: ShaderMaterial
 var duck := 0.0   ## the song steps back for a moment when you slam
 var music := AudioStreamPlayer.new(); var sfx := {}; var carve := AudioStreamPlayer.new(); var wind := AudioStreamPlayer.new()
-var mode := "load"; var song := 0.0; var from_beat := 0.0; var checkpoint := 0.0; var dead_t := 0.0; var end_t := 0.0
+var level: Level; var tune: AudioStream; var result := {}; var began := 0.0      ## set level before adding this to the tree
+var near := false; var nearness := 0.0                                        ## camera close to the rider, for the customize page
+## load, title (standing at the top), play, dead, pause, win, edit (standing still anywhere on the course)
+var mode := "load":
+	set(m): var same := m == mode; mode = m; hud.show_mode(m); if not same: turned.emit(m)
+var song := 0.0; var from_beat := 0.0; var checkpoint := 0.0; var dead_t := 0.0; var end_t := 0.0
 var tries := 1; var moves := 0; var on_beat := 0; var flat := 0; var streak := 0; var seen := {}
 var imp := 0.0; var imp_kind := 0; var dim := 0.0; var plunge := 0.0; var ghost_t := 0.0; var deaths := 0; var accent := Color.WHITE
 var drift := 0.0; var sunlit := 1.0; var trauma := 0.0; var punch := 0.0; var punch_v := 0.0; var shock := -1.0; var shock_amp := 0.0; var aberr := 0.0; var flash := 0.0; var groove := 0.0; var soft := false
@@ -29,32 +35,22 @@ const SIZE := 1.18
 var use_bot := false; var stop_beat := 1e9; var movie := false; var last_msg := ""; var pausing := false
 
 func _ready() -> void:
-	var start := -1.0
-	for a in OS.get_cmdline_user_args():   # dev flags: -- bot from=60 to=70
-		if a == "bot": use_bot = true
-		if a.begins_with("from="): start = float(a.substr(5))
-		if a.begins_with("to="): stop_beat = float(a.substr(3))
-	movie = movie or OS.has_feature("movie")
 	var cl := CanvasLayer.new(); cl.layer = 1; add_child(cl); pm = ShaderMaterial.new(); pm.shader = preload("res://shaders/post.gdshader"); post.material = pm; post.set_anchors_preset(Control.PRESET_FULL_RECT); post.mouse_filter = Control.MOUSE_FILTER_IGNORE; cl.add_child(post)
 	var cl2 := CanvasLayer.new(); cl2.layer = 2; add_child(cl2); cl2.add_child(over)
 	var cl3 := CanvasLayer.new(); cl3.layer = 3; add_child(cl3); cl3.add_child(hud)
 	cam.far = 7000.0; cam.near = 0.12; cam.fov = 74.0; add_child(cam); cam.make_current(); over.cam = cam; add_child(world)
 	_audio()
-	track = Track.load_level(LEVEL); sim = SkiSim.new(track)
+	track = Track.from(level.data); tune = level.song(); sim = SkiSim.new(track); hud.title = level.title()
 	world.progress.connect(func(f): hud.load_f = f; hud.queue_redraw())
 	await get_tree().process_frame; await get_tree().process_frame
 	await world.build(track)
-	bot = SkiBot.new(track); add_child(skier); skier.scale = Vector3.ONE * SIZE; add_child(fx); fx.setup(skier, cam); add_child(snow); snow.setup(track, fx.noise); _bits()
+	bot = SkiBot.new(track); add_child(skier); skier.scale = Vector3.ONE * SIZE; skier.wear(Gear.outfit()); add_child(fx); fx.setup(skier, cam); add_child(snow); snow.setup(track, fx.noise); _bits()
 	var se: Array = track.data.sections   # one stretch of the progress line per part of the song
 	for i in se.size(): if i == 0 or se[i].sky != se[i - 1].sky: hud.marks.append(se[i].b / track.end_beat)
-	sim.reset(0.0); hist.clear(); _remember(); _place(0.0)
-	hud.song = "%s   %s" % [track.data.get("artist", ""), track.data.title]
-	hud.show_mode("title"); mode = "title"; hud.fade = 1.0; cam_look = _title_cam()[1]; cam_pos = _title_cam()[0]
-	if start >= 0.0: title_f = 0.0; _go(start, false)
+	rest()
 
 func _audio() -> void:
-	AudioServer.add_bus(); AudioServer.set_bus_name(1, "fx"); AudioServer.set_bus_volume_db(1, -1.5)
-	var lim := AudioEffectHardLimiter.new(); lim.ceiling_db = -0.6; lim.release = 0.08; AudioServer.add_bus_effect(0, lim)
+	music.bus = "music"
 	add_child(music)
 	for n in ["jump", "double", "slam_go", "slam", "land", "hit", "pad", "burst", "perfect", "close"]:
 		var p := AudioStreamPlayer.new(); p.stream = load("res://assets/audio/%s.ogg" % n); p.max_polyphony = 3; p.bus = "fx"; add_child(p); sfx[n] = p
@@ -67,32 +63,46 @@ func _bits() -> void:
 	var q := PlaneMesh.new(); q.size = Vector2(1.7, 1.7); shadow.mesh = q; var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.albedo_texture = tx; m.albedo_color = Color(0.03, 0.05, 0.16, 0.75); shadow.material_override = m; shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(shadow)
 
 # ------------------------------------------------------------------ flow
+## The calls App makes: start, pause, resume, restart, rest, look.
+func start(beat := 0.0) -> void:                 ## ride from this beat
+	began = beat; title_f = 1.0 if mode == "title" and beat <= 0.0 else 0.0; checkpoint = beat; tries = 1; moves = 0; on_beat = 0; flat = 0; streak = 0; _go(beat, beat > 0.0 and not use_bot)
+	if beat <= 0.0: play("perfect", -8.0)
+func restart() -> void: _note(false); mode = "title"; start(began); title_f = 0.0
+func pause() -> void:
+	if mode == "play": mode = "pause"; music.stream_paused = true; carve.volume_db = -80; wind.volume_db = -80
+func resume() -> void: if mode == "pause": sim._prev = _keys(); mode = "play"; music.stream_paused = false
+func rest() -> void:                             ## back to standing at the top of the hill
+	_note(false); music.stop(); carve.stop(); wind.stop(); mode = "title"; title_f = 1.0; song = 0.0; sim.reset(0.0); _wipe(); _place(0.0); hud.fade = 1.0; hud.t = 0.0; cam_pos = _title_cam()[0]; cam_look = _title_cam()[1]; cam_roll = 0.0
+func look(beat: float) -> void:                  ## stand on this beat, for the editor
+	mode = "edit"; title_f = 0.0; song = beat * track.spb; sim.reset(beat); _wipe(); _place(0.0); _camera(10.0); hud.fade = 0.0
+func set_soft(on: bool) -> void: soft = on; world.weather.calm = 0.25 if on else 1.0
+
+func _wipe() -> void:
+	hist.clear(); _remember(); cam_floor = 0.0; snow.clear(); fx.clear(); over.items.clear(); world.weather.clear(); freeze = 0.0; lag = 0.0; shock = -1.0; imp = 0.0; dim = 0.0; plunge = 0.0; skier.visible = true; skier.trick = {}; skier.rotation = Vector3.ZERO; music.stream_paused = false; pm.set_shader_parameter("dead", 0.0)
+	for k in world.props: world.props[k].visible = true
 func _go(beat: float, ghost: bool) -> void:
 	from_beat = beat; song = beat * track.spb; sim.reset(beat); sim.ghost_until = beat + 4.0 if ghost else -1.0; bot.reset(beat)
-	mode = "play"; hud.show_mode("play"); hist.clear(); _remember(); cam_floor = 0.0; snow.clear(); fx.clear(); over.items.clear(); world.weather.clear(); freeze = 0.0; lag = 0.0; shock = -1.0; imp = 0.0; dim = 0.0; plunge = 0.0; skier.visible = true; skier.trick = {}; skier.rotation = Vector3.ZERO; pm.set_shader_parameter("dead", 0.0)
-	for k in world.props: world.props[k].visible = true
-	if ResourceLoader.exists(track.data.music): music.stream = load(track.data.music); music.pitch_scale = 1.0; music.play(song)
-	else: hud.say("no song yet, see readme")
+	if not use_bot: sim._prev = _keys()          # the key that started this is not a jump
+	mode = "play"; _wipe()
+	if tune: music.stream = tune; music.pitch_scale = 1.0; music.play(song)
+	else: hud.say("no song yet, see readme" if level.source == Level.MAIN else "no song yet")
 	for p in [carve, wind]: if not p.playing: p.play()
 	hud.fade = 0.0 if beat <= 0.0 else 0.8
 	if beat > 0.0: _place(0.0); _camera(10.0)
-func _restart() -> void: checkpoint = 0.0; tries = 1; moves = 0; on_beat = 0; flat = 0; streak = 0; title_f = 0.0; _go(0.0, false)
+## Your record. Only rides from the very top count, and only yours.
+func _note(done: bool) -> void:
+	if began > 0.0 or use_bot or mode not in ["play", "pause"]: return
+	Profile.rode(level, clampf(sim.beat() / track.end_beat, 0.0, 1.0), done, float(on_beat) / maxf(1, moves))
 
 func _unhandled_input(e: InputEvent) -> void:
+	if e.is_action_pressed("ui_cancel") and mode == "play": pause(); get_viewport().set_input_as_handled(); return
 	if not e is InputEventKey or not e.pressed or e.echo: return
 	match e.physical_keycode:
-		KEY_SPACE, KEY_ENTER:
-			if mode == "title": tries = 1; _go(0.0, false); play("perfect", -8.0)
-			elif mode == "dead" and dead_t > 0.35: _respawn()
-			elif mode == "win" and hud.t > 1.2: _restart()
-		KEY_R: if mode in ["play", "dead", "pause", "win"]: music.stream_paused = false; _restart()
-		KEY_ESCAPE:
-			if mode == "play": mode = "pause"; hud.show_mode("pause"); music.stream_paused = true; carve.volume_db = -80; wind.volume_db = -80
-			elif mode == "pause": mode = "play"; hud.show_mode("play"); music.stream_paused = false
-		KEY_M: var i := AudioServer.get_bus_index("Master"); AudioServer.set_bus_mute(i, not AudioServer.is_bus_mute(i)); hud.say("sound off" if AudioServer.is_bus_mute(i) else "sound on")
-		KEY_F: soft = not soft; world.weather.calm = 0.25 if soft else 1.0; hud.say("soft flashes" if soft else "full flashes")
+		KEY_SPACE, KEY_ENTER: if mode == "dead" and dead_t > 0.35: _respawn()
+		KEY_ESCAPE: if mode == "dead": _respawn(); pause()
+		KEY_R: if mode in ["play", "dead", "pause", "win"]: restart()
 func _notification(w: int) -> void:
-	if w == NOTIFICATION_APPLICATION_FOCUS_OUT and mode == "play" and not use_bot: mode = "pause"; hud.show_mode("pause"); music.stream_paused = true
+	if w == NOTIFICATION_APPLICATION_FOCUS_OUT and mode == "play" and not use_bot and not movie: pause()
 
 func _keys() -> int:
 	if use_bot: return bot.input(sim)
@@ -141,7 +151,7 @@ func _process(dt: float) -> void:
 	groove = move_toward(groove, minf(1.0, streak / 8.0), dt)
 	if mode == "dead": _tumble(dt)
 	else: _place(dt)
-	_camera(dt); world.update(beat, cam.global_position, sim.s, pulse, 1.0 - dim * (0.35 if soft else 0.82)); _fx(dt, pulse); _tips(beat)
+	_camera(dt if mode != "edit" else 10.0); world.update(beat, cam.global_position, sim.s, pulse, 1.0 - dim * (0.35 if soft else 0.82)); _fx(dt, pulse); _tips(beat)
 	over.focus = cam.unproject_position(cam.global_position - cam.global_basis.z * 50.0); var mv := skier.position - last_p; last_p = skier.position
 	if mv.length() > 8.0: mv = Vector3.ZERO
 	var o := world.sky_now; var kk := 1.0 - dim * 0.5; var lit: Color = (o.sun_c * (o.sun_e * 0.50) + o.amb * (o.amb_e * 0.75)) * kk; var sh: Color = (o.sun_c * (o.sun_e * 0.16) + o.amb * (o.amb_e * 1.0)) * kk
@@ -160,10 +170,7 @@ func _energy(b: float) -> float:   # how hard the world pumps, following the arr
 func _respawn() -> void:
 	tries += 1; _go(maxf(0.0, checkpoint - 4.0), checkpoint > 0.0)
 func _win() -> void:
-	mode = "win"; end_t = 0.0
-	hud.stats = [["attempts", str(tries)], ["on beat", "%d%%" % int(100.0 * on_beat / maxf(1, moves))]]
-	if flat: hud.stats.append(["snowmen harmed", str(flat)])
-	hud.show_mode("win")
+	_note(true); result = {"tries": tries, "on_beat": float(on_beat) / maxf(1, moves), "flat": flat}; end_t = 0.0; mode = "win"
 
 # ------------------------------------------------------------------ juice
 func _beat_hit(b: float) -> bool:   ## was that move on the beat (or the half beat)?
@@ -226,11 +233,11 @@ func _slam_land(e: Dictionary, foot: Vector3) -> void:
 	if good: over.glint(foot + Vector3(0, 0.5, 0), 1.5, 0.15)
 
 func _die(e: Dictionary, foot: Vector3) -> void:
-	mode = "dead"; dead_t = 0.0; dead_why = e.why; streak = 0; deaths += 1; var fall: bool = e.why == "fall"
+	_note(false); mode = "dead"; dead_t = 0.0; dead_why = e.why; streak = 0; deaths += 1; var fall: bool = e.why == "fall"
 	dead_p = foot; dead_v = Vector3(-sim.vx * 0.35, 12.0, -sim.speed * 0.12) if not fall else Vector3(sim.vx, sim.vy * 0.4, -sim.speed * 0.5); dead_spin = Vector3(randf_range(8, 13), randf_range(-5, 5), randf_range(-4, 4)) if not fall else Vector3(2.5, 1.5, 0)
 	hud.joke = deaths % JOKE_EVERY == 3; hud.msg = "%d%%" % int(100.0 * e.b / track.end_beat)
 	if hud.joke: var pool: Array = JOKES.any + JOKES[e.why] + JOKES[e.why]; hud.msg = pool[randi() % pool.size()]
-	hud.show_mode("dead"); play("hit", 1.0 if not fall else -12.0); aberr = 0.018; skier.flash = 1.0
+	play("hit", 1.0 if not fall else -12.0); aberr = 0.018; skier.flash = 1.0
 	if fall: _punch(-30.0); return
 	_shake(1.0); freeze = 0.10; _impact(1); _shock(0.05); dim = 0.9; _punch(-60.0); skier.stomp(0.9); fx.ring(foot + Vector3(0, 0.8, 0), 4.6, 0.32, cam.global_position - foot, 0.4); snow.splash(foot, _vel() * 0.6, 1.0); fx.debris(foot + Vector3(0, 0.8, 0), 30, 9.0); over.strike(foot + Vector3(0, 0.8, 0), 1.3, 0.2)
 
@@ -289,13 +296,14 @@ func _place(dt: float) -> void:
 	carve.volume_db = lin.call((0.05 + eff * 0.30 + (0.5 if scrape_t > 0.0 else 0.0)) if carving else 0.0); carve.pitch_scale = 0.9 + eff * 0.3; wind.volume_db = lin.call(clampf(sim.speed / 42.0, 0, 1) * (0.10 if sim.grounded else 0.22)) if mode == "play" else -60.0
 	if mode == "play" and show: snow.press(s, skier.skis[0].global_position.x, skier.skis[1].global_position.x, c, on and hgt < 0.12)
 
-func _title_cam() -> Array:
-	var p := skier.position; var a := sin(hud.t * 0.16) * 0.10 - 0.30; return [p + Vector3(sin(a) * 8.6, 1.55, cos(a) * 8.6), p + Vector3(-1.9, 1.95, -6.0)]   # behind them, looking down the whole valley
+func _title_cam() -> Array:   # behind them, looking down the whole valley. On the customize page it comes round to the side
+	var p := skier.position; var k := smoothstep(0.0, 1.0, nearness); var a := lerpf(sin(hud.t * 0.16) * 0.10 - 0.30, -0.95 + sin(hud.t * 0.4) * 0.16, k); var r := lerpf(8.6, 5.6, k); var side := Vector3(cos(a), 0, -sin(a))
+	return [p + Vector3(sin(a) * r, lerpf(1.55, 1.25, k), cos(a) * r), (p + Vector3(-1.9, 1.95, -6.0)).lerp(p + Vector3(0, 0.75, 0) - side * 0.95, k)]
 
 func _camera(dt: float) -> void:
 	var p := skier.position; var s := -p.z; var want: Vector3; var look: Vector3; var back := 5.4
 	if mode == "title" or mode == "win":
-		var c := _title_cam(); want = c[0]; look = c[1]
+		nearness = move_toward(nearness, 1.0 if near else 0.0, dt * 1.6); var c := _title_cam(); want = c[0]; look = c[1]
 		if mode == "win": var a := 0.6 + end_t * 0.25; want = p + Vector3(sin(a) * 5.2, 1.9, -cos(a) * 5.2); look = p + Vector3(0, 1.5, 0) + Vector3(cos(a), 0, sin(a)) * 1.35
 		var f := 1.0 - exp(-4.0 * dt); cam_pos = cam_pos.lerp(want, f if mode == "win" else 1.0); cam_look = cam_look.lerp(look, f if mode == "win" else 1.0); cam_roll = lerpf(cam_roll, 0.0, f)
 	else:
@@ -314,7 +322,7 @@ func _camera(dt: float) -> void:
 		cam_roll = lerpf(cam_roll, -sim.vx * 0.0052, 1.0 - exp(-10.0 * dt)) if mode == "play" else lerpf(cam_roll, 0.12, fx)
 	cam.position = cam_pos; if cam_pos.distance_to(cam_look) > 0.1: cam.look_at(cam_look, Vector3.UP)
 	trauma = maxf(0.0, trauma - dt * 3.0); var q := trauma * trauma; var n := Time.get_ticks_msec() * 0.001 if not movie else song
-	cam.rotate_object_local(Vector3.BACK, cam_roll + q * 0.055 * sin(n * 91.0)); cam.h_offset = q * 0.34 * sin(n * 113.0 + 1.0); cam.v_offset = q * 0.34 * sin(n * 97.0 + 2.0)
+	cam.rotate_object_local(Vector3.BACK, cam_roll + q * 0.055 * sin(n * 91.0)); cam.h_offset = q * 0.34 * sin(n * 113.0 + 1.0); cam.v_offset = q * 0.34 * sin(n * 97.0 + 2.0) - (2.1 if mode == "edit" else 0.0)      # the editor covers the lower half
 	punch_v += (-punch * 520.0 - punch_v * 26.0) * minf(dt, 0.02); punch += punch_v * minf(dt, 0.02); punch = clampf(punch, -12.0, 16.0)
 	cam.fov = (42.0 if mode in ["title", "win"] else lerpf(74.0, 42.0, pow(title_f, 2.0) if mode == "play" else 0.0) + clampf((sim.speed - 30.0) * 0.55, -4.0, 9.0) + cam_h * 0.35) + punch
 

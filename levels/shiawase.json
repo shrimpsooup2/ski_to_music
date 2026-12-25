@@ -1,6 +1,10 @@
 {
+  "format": 1,
+  "id": "shiawase",
   "title": "shiawase",
   "artist": "dion timmer",
+  "author": "ski to music",
+  "piste": "black",
   "music": "res://assets/audio/shiawase.ogg",
   "gain": -6.0,
   "bpm": 150,

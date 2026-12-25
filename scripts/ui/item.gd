@@ -1,0 +1,38 @@
+class_name Item
+extends Button
+## One line of a menu. Mouse and keyboard share one highlight: pointing at a line selects it.
+## With `turns` on, left and right change its value, and so do clicks on the arrows.
+
+signal turned(way: int)
+var title := ""; var value := ""; var piste := ""; var px := 26; var turns := false; var faint := false      ## faint: there, but nothing to see yet
+var on := 0.0
+
+static func make(s: String, act := Callable(), size_px := 26, wide := 340.0) -> Item:
+	var i := Item.new(); i.title = s; i.px = size_px; i.custom_minimum_size = Vector2(wide, roundf(size_px * 1.62)); if act.is_valid(): i.pressed.connect(act)
+	return i
+func with(v: String, can_turn := false) -> Item: value = v; turns = can_turn; return self
+func _ready() -> void:
+	for s in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]: add_theme_stylebox_override(s, StyleBoxEmpty.new())
+	size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; mouse_entered.connect(grab_focus)
+func set_value(v: String) -> void: value = v; queue_redraw()
+func _process(dt: float) -> void:
+	var to := 1.0 if has_focus() else 0.0
+	if on != to: on = move_toward(on, to, dt * (11.0 if to > on else 6.0)); queue_redraw()
+func _gui_input(e: InputEvent) -> void:
+	if not turns: return
+	var way := 0
+	if e.is_action_pressed("ui_left", true): way = -1
+	elif e.is_action_pressed("ui_right", true) or e.is_action_pressed("ui_accept"): way = 1
+	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT: way = -1 if e.position.x < size.x - 110.0 and e.position.x > size.x * 0.4 else 1
+	if way: turned.emit(way); accept_event()
+func _draw() -> void:
+	var e := 1.0 - pow(1.0 - on, 3.0); var y := size.y * 0.5; var x := 16.0 * e; var base := y + px * 0.35; var a := lerpf(0.42 if faint else 0.66, 1.0, e)
+	draw_rect(Rect2(0, y - px * 0.36 * e, 3, px * 0.72 * e), Color(1, 1, 1, e))
+	if piste != "": Ui.dot(self, Vector2(x + 7, y), piste, lerpf(0.8, 1.0, e)); x += 28.0
+	Ui.text(self, Ui.font(), Vector2(x, base), title, px, a)
+	if value == "": return
+	var small := roundi(px * 0.74); var right := size.x
+	if turns:
+		for w: float in [right - 6.0, right - 96.0]: var d := 5.0 if w > right - 50.0 else -5.0; draw_polyline(PackedVector2Array([Vector2(w - d * 0.5, y - 5), Vector2(w + d * 0.5, y), Vector2(w - d * 0.5, y + 5)]), Color(1, 1, 1, a * 0.8), 1.5, true)
+		Ui.text(self, Ui.font(), Vector2(right - 51.0, y + small * 0.35), value, small, a, 0.5)
+	else: Ui.text(self, Ui.font(), Vector2(right, y + small * 0.35), value, small, 1.0 if focus_mode == FOCUS_NONE else a * 0.8, 1.0)
