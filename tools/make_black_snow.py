@@ -73,7 +73,7 @@ chasm(208)
 # ---- 212 second drop. the piste splits: the high way has to be jumped, the low way has to be steered
 pad(212); deck(214, 9.5, 0, 1); hole(217.4, 1.1, 0, 1, sheer=1); hole(220.4, 1.1, 0, 1, sheer=1)
 for b, x in ((217, -.7), (219, -.28), (221, -.7)): rock(b, x)
-dbl(228); corner(232.4, 19, 2.8); log(237); corner(238.6, -19, 2.8); slam(244)
+jump(217, 220); dbl(228); corner(232.4, 19, 2.8); log(237); corner(238.6, -19, 2.8); slam(244)
 tip(223.8, 'hold SPACE then S', 'jump again in the air')
 # ---- 248 from ridge to ridge
 pad(248); cut(249, -12, 2.6)

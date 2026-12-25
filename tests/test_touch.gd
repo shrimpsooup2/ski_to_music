@@ -104,7 +104,7 @@ func _riding() -> void:
 
 ## Rails in black snow: hold a side with the left thumb, tap with the right one. And a slam one beat after a jump, 0.375 s
 func _rails() -> void:
-	await app.open(Library.find("main/black_snow")); var g := app.game; app.trail = [{"name": "title", "args": {}}]; app._show(null); var s := g.sim
+	await app.open(Library.find("main/new_moves")); var g := app.game; app.trail = [{"name": "title", "args": {}}]; app._show(null); var s := g.sim
 	for way: float in [-1.0, 1.0]:
 		for i in 10: up(i, Vector2.ZERO, true)
 		g.start(134.0); await frames(); s.ghost_until = 1e9
