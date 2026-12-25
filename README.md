@@ -52,7 +52,7 @@ godot --headless -s tests/test_controls.gd   # the controls do what the table sa
 godot --headless -s tests/sloppy.gd          # how forgiving it is with slow, mistimed input
 ```
 
-`tools/build_web.sh` makes the browser version in `build/site`. `tools/record.sh run.mp4` films a full autopilot run.
+`tools/build_web.sh` makes the browser version in `build/site`. `tools/record.sh run.mp4` films a full autopilot run (add `960x540 30 fast` for a quick, rougher one).
 
 ## Credits
 
