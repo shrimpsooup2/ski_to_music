@@ -15,12 +15,21 @@ func _input(e: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 	if way != 0.0: beat = clampf(beat + way * (16.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0), 0.0, draft.level.data.end_beat); args.beat = beat; app.game.look(beat)
 	else: app.ride(app.game.level, beat, "editor")
+var _grip := Vector2.INF; var _from := 0.0; var _by := 0      ## fingers: drag the song along, tap to ride
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch and (e.pressed or e.index == _by):
+		if e.pressed: _grip = e.position; _from = beat; _by = e.index
+		elif _grip.is_finite() and absf(e.position.x - _grip.x) < 14.0: app.ride(app.game.level, beat, "editor")
+		if not e.pressed: _grip = Vector2.INF
+	elif e is InputEventScreenDrag and e.index == _by and _grip.is_finite():
+		var b := clampf(roundf(_from + (_grip.x - e.position.x) * VIEW / (size.x - Ui.M * 2.0 - 110.0)), 0.0, draft.level.data.end_beat)
+		if b != beat: beat = b; args.beat = beat; app.game.look(beat)
 func _process(dt: float) -> void: super(dt); shown = lerpf(shown, beat, 1.0 - exp(-18.0 * dt))
 func paint() -> void:
 	var d := draft.level.data; var top := size.y - Ui.M - 34.0 - LANES.size() * H; var x0 := Ui.M + 110.0; var w := size.x - Ui.M - x0; var f := Ui.font(); var from := shown - VIEW * 0.25; var px := w / VIEW
 	Ui.shade(self, Rect2(0, 0, size.x, 150), 0.6, 0.0); Ui.shade(self, Rect2(0, top - 90, size.x, 90), 0.0, 0.82); draw_rect(Rect2(-20, top, size.x + 40, size.y - top), Color(Ui.INK, 0.82))
 	Ui.text(self, f, Vector2(Ui.M, Ui.M + 18), draft.level.title(), 38); Ui.text(self, f, Vector2(size.x - Ui.M, Ui.M + 14), "view only, the tools come later", 17, 0.65, 1.0)
-	Ui.text(self, f, Vector2(Ui.M, size.y - Ui.M + 6), "beat %d" % int(beat), 17, 1.0); Ui.text(self, f, Vector2(size.x - Ui.M, size.y - Ui.M + 6), "a d move     shift faster     space ride from here     esc back", 15, 0.6, 1.0)
+	Ui.text(self, f, Vector2(Ui.M, size.y - Ui.M + 6), "beat %d" % int(beat), 17, 1.0); Ui.text(self, f, Vector2(size.x - Ui.M, size.y - Ui.M + 6), "drag to move     tap to ride from here" if Touch.on else "a d move     shift faster     space ride from here     esc back", 15, 0.6, 1.0)
 	for b in range(maxi(0, ceili(from / 4.0) * 4), int(from + VIEW) + 1, 4): var x := x0 + (b - from) * px; if x <= x0 + w: draw_rect(Rect2(x, top, 1, LANES.size() * H), Color(1, 1, 1, 0.16 if b % 16 == 0 else 0.06))
 	var row := 0
 	for k: String in LANES:

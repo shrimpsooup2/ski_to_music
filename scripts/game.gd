@@ -110,7 +110,7 @@ func _notification(w: int) -> void:
 
 func _keys() -> int:
 	if use_bot: return bot.input(sim)
-	var k := 0
+	var k := Touch.bits()
 	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT): k |= SkiSim.L
 	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT): k |= SkiSim.R
 	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP): k |= SkiSim.U
@@ -138,7 +138,7 @@ func _process(dt: float) -> void:
 			_clock(dt)
 			if use_bot:
 				while sim.alive and sim.t + SkiSim.DT <= song: sim.step(bot.input(sim))
-			else: sim.run_to(song, _keys())
+			else: Touch.play(sim, song); sim.run_to(song, _keys())
 			for e in sim.log: _event(e)
 			sim.log.clear(); _remember(); hud.fade = maxf(0.0, hud.fade - dt * 5.0)
 			for q in track.data.sections: if sim.beat() >= q.b and q.b > checkpoint: checkpoint = q.b
@@ -325,7 +325,7 @@ func _place(dt: float) -> void:
 
 func _title_cam() -> Array:   # behind them, looking down the whole valley. On the customize page it comes round to the side, or looks down on the skis
 	var p := skier.position; var k := smoothstep(0.0, 1.0, nearness); var q := k * smoothstep(0.0, 1.0, rideness); var a := lerpf(lerpf(sin(hud.t * 0.16) * 0.10 - 0.30, -0.95 + sin(hud.t * 0.4) * 0.16, k), -0.80 + sin(hud.t * 0.4) * 0.30, q); var r := lerpf(lerpf(8.6, 5.6, k), 3.7, q); var side := Vector3(cos(a), 0, -sin(a))
-	return [p + Vector3(sin(a) * r, lerpf(lerpf(1.55, 1.25, k), 3.1, q), cos(a) * r), (p + Vector3(-1.9, 1.95, -6.0)).lerp(p + Vector3(0, lerpf(0.75, 0.15, q), 0) - side * lerpf(1.5, 0.95, q), k)]
+	return Touch.aim([p + Vector3(sin(a) * r, lerpf(lerpf(1.55, 1.25, k), 3.1, q), cos(a) * r), (p + Vector3(-1.9, 1.95, -6.0)).lerp(p + Vector3(0, lerpf(0.75, 0.15, q), 0) - side * lerpf(1.5, 0.95, q), k)], p, k)
 
 func _camera(dt: float) -> void:
 	var p := skier.position; var s := -p.z; var want: Vector3; var look: Vector3; var back := 5.4 + (rush * 0.8 if mode == "play" else 0.0)      # speeding up pulls you away from the camera, braking lets it catch up
@@ -354,7 +354,7 @@ func _camera(dt: float) -> void:
 	trauma = maxf(0.0, trauma - dt * 3.0); var q := trauma * trauma; var n := Time.get_ticks_msec() * 0.001 if not movie else song
 	cam.rotate_object_local(Vector3.BACK, cam_roll + q * 0.055 * sin(n * 91.0)); cam.h_offset = q * 0.34 * sin(n * 113.0 + 1.0); cam.v_offset = q * 0.34 * sin(n * 97.0 + 2.0) - (2.1 if mode == "edit" else 0.0)      # the editor covers the lower half
 	punch_v += (-punch * 520.0 - punch_v * 26.0) * minf(dt, 0.02); punch += punch_v * minf(dt, 0.02); punch = clampf(punch, -12.0, 16.0)
-	cam.fov = (42.0 if mode in ["title", "win"] else lerpf(74.0, 42.0, pow(title_f, 2.0) if mode == "play" else 0.0) + clampf((sim.speed - 32.0) * 0.48, -4.0, 11.0) + rush * (12.0 if rush > 0.0 else 9.0) + cam_h * 0.35) + punch; cam.fov = minf(cam.fov, 102.0)
+	cam.fov = (42.0 if mode in ["title", "win"] else lerpf(74.0, 42.0, pow(title_f, 2.0) if mode == "play" else 0.0) + clampf((sim.speed - 32.0) * 0.48, -4.0, 11.0) + rush * (12.0 if rush > 0.0 else 9.0) + cam_h * 0.35) + punch; cam.fov = Touch.lens(minf(cam.fov, 102.0))
 
 func _fx(dt: float, pulse: float) -> void:
 	shock += dt * 3.2; shock_amp = maxf(0.0, shock_amp - dt * 0.20); aberr = lerpf(aberr, 0.0, 1.0 - exp(-10.0 * dt))

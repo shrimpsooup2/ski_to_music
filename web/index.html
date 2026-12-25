@@ -3,20 +3,23 @@
 <head>
 <meta charset="utf-8">
 <title>ski to music</title>
-<meta name="claude:search" content="ski to music, a playable 3D rhythm game in the browser. Ride a realistic alpine descent at a fixed speed where every ramp, gap and slam lands on the beat. Anime style impact frames, real Matterhorn skyline, sea of clouds, ice cave, aurora at night. Keyboard: A and D turn, shift turns harder, space jumps, space with WASD in the air double jumps and slams.">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:search" content="ski to music, a playable 3D rhythm game in the browser. Ride a realistic alpine descent at a fixed speed where every ramp, gap and slam lands on the beat. Anime style impact frames, real Matterhorn skyline, sea of clouds, ice cave, aurora at night. Keyboard: A and D turn, shift turns harder, space jumps, space with WASD in the air double jumps and slams. On a phone: two thumbs, drag to turn, tap to jump, swipe to slam.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <style>
 @font-face{font-family:Outfit;src:url(outfit.ttf);font-weight:100 900;font-display:block}
-*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#090b11;color:#fff;font:400 16px/1.5 Outfit,system-ui,sans-serif}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;background:#090b11;color:#fff;font:400 16px/1.5 Outfit,system-ui,sans-serif}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0}
-#gate{position:fixed;inset:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;align-content:flex-end;gap:28px 48px;padding:clamp(20px,5.5vh,56px) clamp(20px,4.4vw,56px);background:linear-gradient(#090b1100 35%,#090b11d9),#1b2433 url(poster.jpg) center/cover}
+#gate{position:fixed;inset:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;align-content:flex-end;gap:28px 48px;padding:max(clamp(20px,5.5vh,56px),env(safe-area-inset-top)) max(clamp(20px,4.4vw,56px),env(safe-area-inset-right)) max(clamp(20px,5.5vh,56px),env(safe-area-inset-bottom)) max(clamp(20px,4.4vw,56px),env(safe-area-inset-left));background:linear-gradient(#090b1100 35%,#090b11d9),#1b2433 url(poster.jpg) center/cover}
 h1{font-weight:400;font-size:clamp(44px,min(8vw,15vh),92px);line-height:1;letter-spacing:-.025em;margin:0 0 clamp(16px,3.4vh,30px) -.05em}
 #start{display:flex;align-items:center;gap:22px}
-button{font:500 17px Outfit,system-ui,sans-serif;color:#090b11;background:#fff;border:0;border-radius:99px;padding:13px 34px;cursor:pointer;transition:background .12s,transform .12s}
+button{font:500 17px Outfit,system-ui,sans-serif;color:#090b11;background:#fff;border:0;border-radius:99px;padding:13px 34px;white-space:nowrap;cursor:pointer;transition:background .12s,transform .12s}
 button:hover{background:#dfe8f5}button:active{transform:scale(.97)}button:focus-visible{outline:2px solid #fff;outline-offset:4px}
 button[disabled]{background:#ffffff26;color:#ffffffb8;cursor:default;transform:none}
 #note{color:#ffffffa8;font-size:15px}
 dl{display:grid;grid-template-columns:auto auto;gap:2px 22px;margin:0;font-size:15px}dt{font-weight:500;text-align:right}dd{margin:0;color:#ffffffa8}
+#note a{color:#fff}.thumbs{display:none}.phone .keys{display:none}.phone .thumbs{display:grid}
+#safe{position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#lost{position:fixed;left:0;right:0;top:45%;margin:0;text-align:center}
 #bar{position:absolute;left:0;right:0;bottom:0;height:2px;background:#ffffff24}#bar i{display:block;height:100%;width:0;background:#fff}
 @media (max-width:760px),(max-height:460px){dl{font-size:13px}#gate{gap:16px 32px}}
 </style>
@@ -25,18 +28,42 @@ dl{display:grid;grid-template-columns:auto auto;gap:2px 22px;margin:0;font-size:
 <canvas id="canvas" tabindex="0"></canvas>
 <div id="gate">
 <div><h1>ski to music</h1><div id="start"><button id="go" disabled>loading</button><span id="note">keyboard and sound</span></div></div>
-<dl><dt>a d</dt><dd>turn</dd><dt>shift</dt><dd>turn harder</dd><dt>space</dt><dd>jump</dd><dt>space + s</dt><dd>double jump, in the air</dd><dt>space + w</dt><dd>slam</dd><dt>space + a d</dt><dd>slam sideways</dd></dl>
+<dl class="keys"><dt>a d</dt><dd>turn</dd><dt>shift</dt><dd>turn harder</dd><dt>space</dt><dd>jump</dd><dt>space + s</dt><dd>double jump, in the air</dd><dt>space + w</dt><dd>slam</dd><dt>space + a d</dt><dd>slam sideways</dd></dl>
+<dl class="thumbs"><dt>left thumb</dt><dd>drag to turn</dd><dt>right thumb</dt><dd>tap to jump</dd><dt>in the air</dt><dd>swipe to slam, up to jump again</dd></dl>
 <div id="bar"><i id="fill"></i></div>
 </div>
+<i id="safe"></i>
+<p id="lost" hidden>the picture is gone. reload the page to go on.</p>
 <script src="index.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id), go = $('go'), note = $('note');
-const fail = m => { note.textContent = m; go.textContent = 'could not start'; };
+const ELSEWHERE = '';   // a public address of the game, offered to visitors who do not get its files here
+let failed = false;
+const fail = m => { failed = true; note.textContent = m; go.textContent = 'could not start'; };
+// nothing but fingers: a phone or a tablet. ski_room is what the game reads and sets (scripts/touch.gd, scripts/thrift.gd)
+const match = q => matchMedia(q).matches, phone = /Android|iPhone|iPad|iPod/.test(navigator.userAgent) || match('(hover: none) and (pointer: coarse)') || (navigator.maxTouchPoints > 0 && !match('(any-pointer: fine)'));
+const room = window.ski_room = {top: 0, right: 0, bottom: 0, left: 0, px: 2};
+const measure = () => {
+  const s = getComputedStyle($('safe')); for (const k of ['top', 'right', 'bottom', 'left']) room[k] = parseFloat(s['padding-' + k]) || 0;
+  scrollTo(0, 0); if (phone && !failed) note.textContent = innerWidth < innerHeight ? 'turn your phone' : 'two thumbs and sound';
+};
+if (phone) {
+  document.documentElement.classList.add('phone');
+  const real = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');   // three or four pixels per css pixel are more than a phone can fill in time
+  if (real && real.get) Object.defineProperty(window, 'devicePixelRatio', {configurable: true, get: () => Math.min(real.get.call(window), room.px)});
+  try { navigator.audioSession.type = 'playback'; } catch (e) {}   // music, so the mute switch of an iphone does not silence it
+}
+measure(); addEventListener('resize', measure); addEventListener('orientationchange', () => setTimeout(measure, 300));
+for (const k of ['gesturestart', 'dblclick', 'contextmenu', 'selectstart']) document.addEventListener(k, e => e.preventDefault());   // no zoom, no menus
+document.addEventListener('touchmove', e => { if (e.cancelable) e.preventDefault(); }, {passive: false});
+document.addEventListener('visibilitychange', () => { if (document.hidden) $('canvas').blur(); });   // the game pauses when it loses the focus
+$('canvas').addEventListener('webglcontextlost', () => { $('lost').hidden = false; });   // a phone short of memory takes the picture away
+const full = async () => { try { await document.documentElement.requestFullscreen({navigationUI: 'hide'}); await screen.orientation.lock('landscape'); } catch (e) {} };   // where it is allowed. iphones say no
 const got = {}, want = {'engine.wasm.gz': SIZE_ENGINE, 'game.bin': SIZE_GAME};
 const show = () => { const a = Object.values(got).reduce((x, y) => x + y, 0), b = Object.values(want).reduce((x, y) => x + y, 0); $('fill').style.width = Math.min(100, a / b * 100) + '%'; };
 async function grab(url) {   // real download progress
-  const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status);
+  const r = await fetch(url); if (!r.ok) throw Object.assign(new Error(url + ' ' + r.status), {refused: true});
   const rd = r.body.getReader(), parts = []; got[url] = 0;
   for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got[url] += value.length; show(); }
   return new Blob(parts);
@@ -53,15 +80,19 @@ window.fetch = (u, o) => String(u.url || u).endsWith('index.wasm') ? Promise.res
     engineBytes = await wasm(e); const pack = await g.arrayBuffer();
     go.disabled = false; go.textContent = 'play'; $('bar').style.visibility = 'hidden';
     go.onclick = async () => {
-      go.disabled = true; go.textContent = 'starting';
+      go.disabled = true; go.textContent = 'starting'; if (phone) full();
       const engine = new Engine({canvas: $('canvas'), executable: 'index', args: ARGS, canvasResizePolicy: 2, focusCanvas: true, experimentalVK: false, fileSizes: {}, ensureCrossOriginIsolationHeaders: false, onPrintError: (...a) => console.error(...a)});
       try {
         await engine.init('index'); engine.copyToFS('index.pck', pack); 
-        await engine.start({args: ['--main-pack', 'index.pck'].concat(new URLSearchParams(location.search).has('bot') ? ['--', 'bot', 'from=0'] : [])});
+        await engine.start({args: ['--main-pack', 'index.pck'].concat('--', phone ? 'touch' : [], new URLSearchParams(location.search).has('bot') ? ['bot', 'from=0'] : [])});
         $('gate').remove(); $('canvas').focus();
       } catch (err) { console.error(err); fail('this browser could not start the game. it needs webgl 2. ' + (err.message || err)); }
     };
-  } catch (err) { console.error(err); fail('download failed: ' + (err.message || err) + '. reload to try again.'); }
+  } catch (err) {
+    console.error(err); if (!err.refused) return fail('download failed: ' + (err.message || err) + '. reload to try again.');
+    fail('the game files are not open to everybody at this address. ' + (ELSEWHERE ? '' : 'ask for an invitation.'));
+    if (ELSEWHERE) { const a = document.createElement('a'); a.href = ELSEWHERE; a.textContent = 'play it here'; a.target = '_blank'; a.rel = 'noopener'; note.append(a); }
+  }
 })();
 addEventListener('keydown', e => { if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && !$('gate')) e.preventDefault(); });
 addEventListener('pointerdown', () => { if (!$('gate')) $('canvas').focus(); });

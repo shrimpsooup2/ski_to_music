@@ -12,10 +12,17 @@ func cancel() -> void: app.back()     ## override: what esc does
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; modulate.a = 0.0
-	col.set_anchors_and_offsets_preset(PRESET_BOTTOM_LEFT); col.grow_vertical = GROW_DIRECTION_BEGIN; col.offset_left = Ui.M; col.offset_bottom = -Ui.M + 10.0; col.add_theme_constant_override("separation", 0); add_child(col)
-	build(); _pick.call_deferred()
+	col.set_anchors_and_offsets_preset(PRESET_BOTTOM_LEFT); col.grow_vertical = GROW_DIRECTION_BEGIN; col.offset_left = Ui.M; col.offset_bottom = -minf(Ui.M, Ui.MARGIN) + 10.0; col.add_theme_constant_override("separation", 0); add_child(col)
+	build(); _fingers(); _pick.call_deferred()
 func add(i: Control) -> Control: col.add_child(i); return i
 func head(s: String, px := 64, gap := 18.0) -> void: var l := Ui.label(s, px); col.add_child(l); col.add_child(Ui.space(gap))
+func _fingers() -> void:              # lines are taller for fingers (see Item), but the column has to fit
+	if not Touch.on: return
+	var all := col.get_children().filter(func(i): return i is Item and i.visible and i.focus_mode != FOCUS_NONE); var h := 0.0
+	if all.is_empty(): return
+	for i in all: h += i.custom_minimum_size.y
+	var most := (get_viewport_rect().size.y + col.offset_bottom - 14.0 - (col.get_combined_minimum_size().y - h)) / all.size()
+	for i in col.get_children(): if i is Item and i.focus_mode != FOCUS_NONE: i.custom_minimum_size.y = minf(i.custom_minimum_size.y, maxf(most, 34.0))
 func items() -> Array: return find_children("*", "Item", true, false).filter(func(i): return i.focus_mode != FOCUS_NONE)
 func _pick() -> void:                 # back on the line you left from
 	if not is_inside_tree(): return
