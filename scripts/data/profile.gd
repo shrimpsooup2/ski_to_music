@@ -2,7 +2,7 @@ class_name Profile
 ## What the game remembers about you: settings, what you wear, how far you got. One small file.
 
 const VERSION := 1
-const FRESH := {"version": VERSION, "last": "main/shiawase", "settings": {"music": 1.0, "effects": 1.0, "soft": false, "full": false}, "wear": {}, "runs": {}}
+const FRESH := {"version": VERSION, "last": "main/black_snow", "settings": {"music": 1.0, "effects": 1.0, "soft": false, "full": false}, "wear": {}, "runs": {}}
 static var data := FRESH.duplicate(true)
 static var frozen := false          ## films and tests: always a fresh player, nothing is written
 

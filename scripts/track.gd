@@ -42,6 +42,7 @@ static func _keys(k: Array, b: float, smooth := false) -> float:
 			return lerpf(k[i-1][1], k[i][1], u)
 	return k[-1][1]
 
+static func _blend(w: Array, j: int) -> float: return 4.0 if w[j][1] == "forest" and w[j-1][1] == "ridge" else 1.0      # beats it takes one kind of wall to become the next. A forest rises out of the clouds slowly
 func _build(d: Dictionary) -> void:
 	data = d
 	spb = 60.0 / d.bpm
@@ -66,14 +67,15 @@ func _build(d: Dictionary) -> void:
 		var w := [0.0, 0.0, 0.0, 0.0]
 		for j in d.walls.size():
 			var cur: float = d.walls[j][0]
-			var a := 1.0 if j == 0 else smoothstep(cur - 1.0, cur + 1.0, b)
-			var z := 1.0 if j == d.walls.size() - 1 else 1.0 - smoothstep(float(d.walls[j+1][0]) - 1.0, float(d.walls[j+1][0]) + 1.0, b)
+			var a := 1.0 if j == 0 else smoothstep(cur - _blend(d.walls, j), cur + _blend(d.walls, j), b)
+			var z := 1.0 if j == d.walls.size() - 1 else 1.0 - smoothstep(float(d.walls[j+1][0]) - _blend(d.walls, j + 1), float(d.walls[j+1][0]) + _blend(d.walls, j + 1), b)
 			w[WALL[d.walls[j][1]]] += a * z
 		for j in 4: wall[j][i] = w[j]
 	for i in n:   # lean the snow into the turns
 		var a := clampi(i - 24, 0, n - 1); var z := clampi(i + 24, 0, n - 1)
 		roll[i] = clampf((ctr[a] + ctr[z] - 2.0 * ctr[i]) / 36.0 * 3.2, -0.16, 0.16)
-	for e in d.events: _event(e)
+	for e in d.events: if e.t == "gap": _event(e)      # first, the rails want to know what is under them
+	for e in d.events: if e.t != "gap": _event(e)
 	for k in kickers:   # ramps are never banked
 		for i in range(maxi(0, int((k.s - k.len - 12.0) / STEP)), mini(n - 1, int((k.s + 2.0) / STEP))):
 			roll[i] *= 1.0 - smoothstep(k.s - k.len - 12.0, k.s - k.len, i * STEP)
@@ -87,6 +89,15 @@ func _extra_drop(b: float, beats: float) -> float:
 func hop(b: float, beats: float) -> float:
 	var air := beats * spb
 	return clampf(GRAVITY * 0.5 * air - _extra_drop(b, beats) / air, GRAVITY * 0.35 * air, GRAVITY * 0.65 * air)
+## Upward speed (relative to the slope) that brings you from height h to height `to` exactly `beats` later.
+func toss(b: float, beats: float, h: float, to: float) -> float:
+	var air := beats * spb
+	return GRAVITY * 0.5 * air + (to - h - _extra_drop(b, beats)) / air
+## Where a rail is, s metres down the hill. The ones that start on snow come up out of it.
+func rail_x(o: Dictionary, s: float) -> float: return center(s) + half(s) * lerpf(o.x0, o.x1, smoothstep(o.s, o.s1, s))
+func rail_y(o: Dictionary, s: float) -> float:
+	var y: float = floor_y(s) + o.h
+	return lerpf(surface(s, rail_x(o, s)) + 0.04, y, smoothstep(o.s, o.s + 7.0, s)) if o.low else y
 func kicker_at(s: float) -> Dictionary:
 	for k in kickers: if absf(k.s - s) < 1.0: return k
 	return {}
@@ -123,6 +134,12 @@ func _event(e: Dictionary) -> void:
 				"snowman": o.r = 1.0; o.h = 2.2
 				"fin": o.r = 0.75; o.s1 = dist(e.b + e.len); o.h = 5.0
 				"log": o.h = 0.95
+				"flags": o.r = 2.5
+				"drop": o.r = 1.45; o.h = 2.4; o.lead = e.get("lead", 2.0)
+				"timber": o.h = 0.95; o.lead = e.get("lead", 2.0); o.side = signf(e.get("side", 1.0) + 0.01)
+				"ice": o.h = 2.9
+				"hoop": o.r = 2.6; o.up = e.get("up", 4.0); o.air = e.get("air", 2.0); o.to = e.get("to", 4.0)
+				"rail": o.s1 = dist(e.b + e.get("len", 4.0)); o.h = 0.8; o.x0 = e.get("x", 0.0); o.x1 = e.get("to", o.x0); o.low = not in_gap(s)
 			obstacles.append(o)
 
 # ---- lookups

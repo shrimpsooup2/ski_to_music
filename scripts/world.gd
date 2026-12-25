@@ -25,6 +25,7 @@ var mats := {}
 var sky_mat: ShaderMaterial; var clouds := CloudSea.new(); var mountains := Mountains.new(); var weather := Weather.new(); var terrain_mat: ShaderMaterial
 var sky_now := {}
 var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+var things := Things.new()
 var flash := 0.0          ## lightning, 0..1, set by weather
 var _tex := {}
 var caves: Array[IceCave] = []
@@ -88,10 +89,16 @@ func exposed(s: float) -> float:
 func _shoulder(y: float, d: float, ex: float) -> float:
 	return lerpf(y, -d * 0.95 - 4.0 + _fn.get_noise_2d(d * 0.06, ex * 5.0) * 6.0, ex * smoothstep(9.0, 30.0, d)) if ex > 0.01 and d > 9.0 else y
 
+## What the land is made of d metres outside the edge: forest, canyon, cave, ridge. Next to a ridge the far parts are still ridge, so the hill comes out of the clouds like the bow of a ship
+func _made(s: float, d: float) -> Array:
+	var w := [track.weight(0, s), track.weight(1, s), track.weight(2, s), track.weight(3, s)]
+	if w[3] > 0.999 or d < 1.0: return w
+	var r := maxf(w[3], maxf(track.weight(3, s - d * 1.1), track.weight(3, s + d * 1.1))); var k: float = (1.0 - r) / (1.0 - w[3])
+	return [w[0] * k, w[1] * k, w[2] * k, r]
 func outside(s: float, side: float, d: float) -> Vector2:   ## (extra x, height above piste) d metres outside the edge
-	var y := 0.0
+	var y := 0.0; var made := _made(s, d)
 	for k in 4:
-		var w := track.weight(k, s)
+		var w: float = made[k]
 		if w < 0.001: continue
 		var f: Array = FACE[k]; var h: float = f[-1][1]
 		for i in range(1, f.size()):
@@ -125,19 +132,20 @@ func _terrain() -> void:
 		s = rows[r]; var cave: IceCave = null
 		for q in caves: if s > q.s0 - 60.0 and s < q.s1 + 40.0: cave = q
 		var c := track.center(s); var w := track.half(s); var deep := 0.0
-		for g in track.gaps: if s > g.s and s < g.s1: deep = 48.0 if s > g.s + 0.08 and s < g.s1 - 0.08 else 0.7   # a snow lip, then sheer ice
-		var wt := [track.weight(0, s), track.weight(1, s), track.weight(2, s), track.weight(3, s)]
+		var sink := 0.0      # in a ridge the ground does not end in a wall, it drops off steeper and steeper
+		for g in track.gaps: if s > g.s and s < g.s1: var e := minf(s - g.s, g.s1 - s); sink = minf(150.0, 1.0 + e * 1.8 + e * e * 0.16); deep = 48.0 if s > g.s + 0.08 and s < g.s1 - 0.08 else 0.7   # a snow lip, then sheer ice
+		var wt := _made(s, 0.0); var core: float = wt[3]
 		var ez := exposed(s)
 		for q in cols:
 			var i := r * cols + q; var x: float; var y: float; var groom := 0.0
 			var fi := q - (pts - 1)
 			if fi >= 0 and fi < FLOOR.size():
-				x = c + FLOOR[fi] * w; y = track.surface(s, x) - deep
+				x = c + FLOOR[fi] * w; y = track.surface(s, x) - (lerpf(deep, sink, core) + core * minf(sink * 0.22, 5.0) * _nz(s * 0.33, fi * 1.3) if deep > 0.7 else deep)
 				groom = smoothstep(1.0, 0.86, absf(FLOOR[fi])) if deep == 0.0 else 0.0
 			else:
 				var side := -1.0 if fi < 0 else 1.0
 				var j := -fi if fi < 0 else fi - FLOOR.size() + 1
-				var ex := 0.0; y = 0.0
+				var ex := 0.0; y = 0.0; wt = _made(s, FACE[Track.FOREST][j][0])
 				for k in 4: ex += wt[k] * FACE[k][j][0]; y += wt[k] * FACE[k][j][1]
 				var rough: float = (wt[1] + wt[2] * 0.5 + wt[3] * 0.8) * clampf(j * 0.35, 0.0, 1.0) * (1.0 - smoothstep(6.0, 9.0, j))
 				ex += maxf(0.0, rough * (0.75 * _nz(s * 0.31, j * 1.7 + side * 9.0) + 0.55 * _nz(s * 0.9, j * 2.9 + side * 5.0) + 0.55)) * (1.0 + j * 0.12)
@@ -145,11 +153,11 @@ func _terrain() -> void:
 				if wt[3] < 0.95: y = _shoulder(y, ex, ez * (1.0 - wt[3]))
 				x = c + side * (w + ex)
 				y += track.floor_y(s) + track.surface(s, c + side * w) - track.floor_y(s)
-				if deep > 0.0 and j < 3: y -= deep * (1.0 - j / 3.0)
+				if deep > 0.0: y -= lerpf(deep * maxf(0.0, 1.0 - j / 3.0), sink + minf(sink * 0.22, 5.0) * _nz(s * 0.33, j * 1.3 + side * 20.0), core)      # a gap in a ridge goes all the way down into the clouds
 			P[i] = Vector3(x, y, -s); UVs[i] = Vector2(x - c, s)
 			L[i] = cave.floor_light(s, x, y) if cave else Vector2.ZERO; var ice: float = wt[2]
 			if deep > 0.0:   # crevasse: ice up to a little above the lip, then whatever the walls are made of
-				var over := maxi(0, maxi(-fi, fi - FLOOR.size() + 1)); L[i].x = 1.0 - deep * maxf(0.0, 1.0 - over / 3.0) / 48.0; ice = maxf(ice, 1.0 - smoothstep(2.0, 5.5, over))
+				var over := maxi(0, maxi(-fi, fi - FLOOR.size() + 1)); L[i].x = 1.0 - deep * maxf(0.0, 1.0 - over / 3.0) / 48.0; ice = maxf(ice, (1.0 - smoothstep(2.0, 5.5, over)) * (1.0 - wt[3]))      # a ridge is rock all the way down
 			C[i] = Color(groom, wt[1], ice, wt[3])
 		if r % 500 == 499: await _step(0.45 * r / rows.size())
 	var N := PackedVector3Array(); N.resize(P.size())
@@ -237,13 +245,14 @@ func _forest() -> void:
 				if rng.randf() < 0.85: near[rng.randi() % 3].append(_tree_at(s + rng.randf() * 3.0, side, rng.randf_range(1.5, 3.4), rng.randf_range(6.5, 11.5)))
 				if rng.randf() < 0.8: near[rng.randi() % 3].append(_tree_at(s + rng.randf() * 3.0, side, rng.randf_range(4.0, 9.0), rng.randf_range(8.0, 14.0)))
 				for i in 3: far[rng.randi() % 2].append(_tree_at(s + rng.randf() * 3.5, side, 9.0 + pow(rng.randf(), 1.5) * 75.0, rng.randf_range(8.0, 16.0)))
+				if exposed(s) > 0.05: for i in 5: far[rng.randi() % 2].append(_tree_at(s + rng.randf() * 3.5, side, rng.randf_range(60.0, 128.0), rng.randf_range(8.0, 17.0)))      # these flanks you see from far away, across the clouds
 				if rng.randf() < 0.14: stones[rng.randi() % 3].append(_stone(s, side, rng.randf_range(1.6, 4.0), rng.randf_range(0.6, 1.5)))
 			elif pl > 0.7:
 				if rng.randf() < 0.5 and track.weight(Track.CAVE, s) < 0.3: near[rng.randi() % 3].append(_tree_at(s + rng.randf() * 3.0, side, rng.randf_range(5.5, 14.0), rng.randf_range(6.0, 11.0)))
 				var tr := _tree_at(s + rng.randf() * 3.5, side, 12.0 + pow(rng.randf(), 1.5) * 60.0, rng.randf_range(7.0, 14.0)); var to := rng.randi() % 2
 				if track.weight(Track.CAVE, s) < 0.3: far[to].append(tr)   # nothing grows on a glacier
 				if rng.randf() < 0.10 and track.weight(Track.CAVE, s) < 0.1: stones[rng.randi() % 3].append(_stone(s, side, rng.randf_range(0.7, 1.2), rng.randf_range(0.5, 1.1)))
-			elif ri > 0.7 and rng.randf() < 0.22: stones[rng.randi() % 3].append(_stone(s, side, rng.randf_range(0.8, 3.0), rng.randf_range(0.9, 2.4)))
+			elif ri > 0.7 and rng.randf() < 0.22 and not track.in_gap(s + 3.0) and not track.in_gap(s - 3.0): stones[rng.randi() % 3].append(_stone(s, side, rng.randf_range(0.8, 3.0), rng.randf_range(0.9, 2.4)))
 		s += 3.6
 	for i in 3:
 		var lite := conifer(i + 1, 12, 5, true)
@@ -355,6 +364,7 @@ func _props() -> void:
 					var nd := _node(o.s, track.center(o.s) + e * minf(track.half(o.s) - 1.0, 9.0)); var q := BoxMesh.new(); q.size = Vector3(0.75, 0.50, 0.02); _part(nd, q, c, Vector3(0, 1.45, 0))
 					for f in [-0.375, 0.375]: _part(nd, _cyl(0.017, 0.015, 1.95, 8), c, Vector3(f, 0.85, 0))
 	for i in 4: _multi(rock_mesh(i), mats.rock, stones[i], 0.0)
+	add_child(things); things.build(self)
 	_nets()
 
 func _nets() -> void:   # orange B-net on the outside of the bends, like a real race hill

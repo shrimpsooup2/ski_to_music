@@ -28,7 +28,9 @@ func _init(tr: Track) -> void:
 				if o.s > s + 5.0: break
 				if s > o.s - 5.0 and s < o.s1 + 3.0:
 					var gapx: float = absf(x - o.x) - o.r
-					if o.t in ["rock", "tree", "pillar", "fin"]: pen += maxf(0.0, 1.0 - gapx) * 40.0 + maxf(0.0, 2.2 - gapx) * 1.2
+					if o.t in ["rock", "tree", "pillar", "fin", "drop"]: pen += maxf(0.0, 1.0 - gapx) * 40.0 + maxf(0.0, 2.2 - gapx) * 1.2
+					if o.t in ["flags", "hoop"]: pen += maxf(0.0, absf(x - o.x) - 0.5) * 12.0
+					if o.t == "rail": pen += maxf(0.0, absf(x - track.rail_x(o, clampf(s, o.s, o.s1))) - 0.3) * 12.0
 					if o.t == "snowman": pen -= 0.3 * maxf(0.0, 1.2 - absf(x - o.x))
 			var best := 1e9
 			for p in lanes:

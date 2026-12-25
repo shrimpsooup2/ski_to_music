@@ -193,7 +193,7 @@ func _icicles() -> void:   # only where water runs: along the torn edge of the m
 				if d > 1.0 and d < 1.7 and rng.randf() < 0.13: hang.call(i * _m + q, 0.9 * (1.9 - d))
 	for i in 3: _scatter(_icicle(i), world.mats.ice, xf[i])
 
-func _icicle(k: int) -> ArrayMesh:   # hangs from the origin, one metre long; swells and thins the way they grow
+static func _icicle(k: int) -> ArrayMesh:   # hangs from the origin, one metre long; swells and thins the way they grow
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); const A := 7; const B := 9
 	for b in B:
 		var v := b / float(B - 1); var r := pow(1.0 - v, 0.8) * (1.0 + 0.9 * exp(-v * 14.0)) * (1.0 + 0.16 * sin(v * (17.0 + k * 4.0) + k)) + 0.03 * (1.0 - v)
@@ -214,7 +214,7 @@ func _rubble() -> void:   # blocks that came down from the roof, on the ledges a
 			var z := big * lerpf(0.12, 0.75, pow(rng.randf(), 2.2)); xf[rng.randi() % 2].append(Transform3D(Basis.from_euler(Vector3(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU)).scaled(Vector3.ONE * z), _v[i] + _n[i] * (z * 0.12 - 0.3) + Vector3(0, 0.0, rng.randf_range(-0.3, 0.3))))
 	for i in 2: _scatter(_block(i), world.mats.ice, xf[i], 1.0)
 
-func _block(k: int) -> ArrayMesh:   # a lump split along flat planes
+static func _block(k: int) -> ArrayMesh:   # a lump split along flat planes
 	var g := RandomNumberGenerator.new(); g.seed = 40 + k; var cuts := []
 	for i in 13: cuts.append([Vector3(g.randfn(), g.randfn(), g.randfn()).normalized(), g.randf_range(0.30, 0.62)])
 	var sp := SphereMesh.new(); sp.radius = 1.0; sp.height = 2.0; sp.radial_segments = 12; sp.rings = 7; var arr := sp.get_mesh_arrays(); var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_smooth_group(-1)
