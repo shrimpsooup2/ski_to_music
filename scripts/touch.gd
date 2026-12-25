@@ -21,13 +21,14 @@ class Finger:
 	var way := 0; var hard := false                        ## left: where it points
 	var path: Array = []; var still := 0.0; var jumped := false; var spent := false; var done := false      ## right: [time, place] of the last moment, since when it rests, was it a jump, is this swipe over, no floating any more
 
-var app: App; var fingers := {}; var moves: Array[int] = []; var clock := 0.0; var paper := Control.new(); var marks: Array[Dictionary] = []; var turned := 9.0; var late := false; var was := false; var room: Object
+var app: App; var fingers := {}; var moves: Array[int] = []; var clock := 0.0; var paper := Control.new(); var marks: Array[Dictionary] = []; var turned := 9.0; var tall := false; var late := false; var was := false; var room: Object
 
 func _init() -> void: layer = 5; it = self
 func _ready() -> void:
 	app = get_parent(); paper.set_anchors_preset(Control.PRESET_FULL_RECT); paper.mouse_filter = Control.MOUSE_FILTER_IGNORE; paper.draw.connect(_paint); add_child(paper)
 	phone = "touch" in OS.get_cmdline_user_args() or OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"); on = phone
 	if OS.has_feature("web"): room = JavaScriptBridge.get_interface("ski_room")      # the page measures the notch
+	if phone: var th := Thrift.new(); th.app = app; th.room = room; add_child(th)
 	get_window().size_changed.connect(fit); fit()
 func _exit_tree() -> void:
 	if it == self: it = null; on = false; Ui.M = Ui.MARGIN; get_window().content_scale_factor = 1.0
@@ -51,6 +52,11 @@ static func words(keys: String) -> String:
 	if "SPACE" in k: return "SWIPE DOWN on the right" if "W" in k else ("SWIPE UP on the right" if "S" in k else ("SWIPE LEFT" if "A" in k else ("SWIPE RIGHT" if "D" in k else "TAP on the right")))
 	if "SHIFT" in k: return "drag FURTHER OUT" if "A" in k or "D" in k else ("HOLD on the right" if "S" in k else "SWIPE DOWN on the right")
 	return "drag your LEFT THUMB" if "A" in k or "D" in k else keys
+## A phone held upright: the rider in the middle of the picture, above the menu, and a wider view
+static func aim(shot: Array, rider: Vector3) -> Array:
+	if it == null or not on or not it._tall(): return shot
+	var d: Vector3 = rider + Vector3(0, 0.9, 0) - shot[0]; var far := Vector2(d.x, d.z).length(); return [shot[0], shot[0] + Vector3(d.x, far * tan(atan2(d.y, far) - 0.09), d.z)]
+static func lens(fov: float) -> float: return minf(fov * 1.18, 108.0) if it != null and on and it._tall() else fov
 static func row(h: float) -> float: return maxf(h, minf(FINGER / css, 72.0)) if on else h      ## how tall a line of a menu has to be
 
 # ------------------------------------------------------------------ fingers
@@ -108,6 +114,7 @@ func _aim(f: Finger, air: bool) -> void:
 
 func _process(dt: float) -> void:
 	clock += dt; turned += dt
+	if room != null and int(clock * 2.0) != int((clock - dt) * 2.0): fit()      # the bars of a browser come and go
 	for q in marks: q.t += dt
 	marks = marks.filter(func(q): return q.t < 0.3)
 	if app.screen and fingers.size():      # a page came up under them. The first finger down is the mouse of the menus, so let go of it
@@ -128,7 +135,7 @@ func fit() -> void:
 	if on: f = maxf(1.0, (minf(px.x / 600.0, 0.86) if px.x < px.y else minf(minf(px.y / 440.0, px.x / 780.0), 0.86)) / base)
 	var k := w.content_scale_factor / f; css = base * f
 	if on: m = maxf(m, (maxf(maxf(_room("left"), _room("right")), _room("top")) + 8.0) / css)
-	turned = 0.0
+	if _tall() != tall: tall = _tall(); turned = 0.0
 	if is_equal_approx(k, 1.0) and is_equal_approx(m, Ui.M) and on == was: return
 	was = on; w.content_scale_factor = f; Ui.M = m
 	for q: Finger in fingers.values(): q.from *= k; q.at *= k; q.path = q.path.map(func(o): return [o[0], o[1] * k])
@@ -139,17 +146,20 @@ func _corner() -> Vector2: return Vector2(paper.size.x - _room("right") / css, _
 func _pause_at() -> Rect2: var c := _corner(); return Rect2(c.x - 76.0, 0, paper.size.x - c.x + 76.0, c.y + 76.0)
 func _back_at() -> Rect2: return Rect2(0, 0, Ui.M - 2.0, Ui.M + 48.0)
 func _has_back() -> bool: return app.screen is LevelsScreen or app.screen is EditorScreen      # the others have a line for it
+func _turn(at: Vector2, a: float) -> void:
+	var w := Ui.width(Ui.font(), "turn your phone", 21); var sb := StyleBoxFlat.new(); sb.bg_color = Color(Ui.INK, 0.5 * a); sb.set_corner_radius_all(22); sb.anti_aliasing_size = 1.0
+	paper.draw_style_box(sb, Rect2(at.x - w * 0.5 - 22, at.y - 22, w + 44, 44)); Ui.text(paper, Ui.font(), at + Vector2(0, 7), "turn your phone", 21, 0.9 * a, 0.5)
 func _paint() -> void:
 	var g := app.game; var W := paper.size.x
 	if g == null or app.busy: return
 	if app.screen:
-		if _has_back(): var c := Vector2(Ui.M - 27.0, Ui.M + 7.0); paper.draw_polyline(PackedVector2Array([c + Vector2(5, -10), c + Vector2(-5, 0), c + Vector2(5, 10)]), Color(1, 1, 1, 0.8), 2.0, true)
-		if _tall(): Ui.text(paper, Ui.font(), Vector2(W - Ui.M, Ui.M + 7.0), "turn your phone", 17, 0.6, 1.0)
+		if _has_back(): var c := Vector2(Ui.M - 27.0, Ui.M + 10.0); paper.draw_polyline(PackedVector2Array([c + Vector2(5, -10), c + Vector2(-5, 0), c + Vector2(5, 10)]), Color(1, 1, 1, 0.8), 2.0, true)
+		if _tall() and (app.screen is TitleScreen or app.screen is PauseScreen): _turn(Vector2(W * 0.5, paper.size.y * 0.16), 1.0)
 		return
 	if g.mode == "play" and not g.use_bot:
 		var c := _corner() + Vector2(-36, 34)
 		for x: float in [-4.5, 4.5]: paper.draw_line(c + Vector2(x, -8), c + Vector2(x, 8), Color(1, 1, 1, 0.55), 2.5, true)
-		if _tall() and turned < 5.0: Ui.text(paper, Ui.font(), Vector2(W * 0.5, _corner().y + 74.0), "turn your phone", 17, 0.7 * minf(1.0, 5.0 - turned), 0.5)
+		if _tall() and turned < 5.0: _turn(Vector2(W * 0.5, paper.size.y * 0.16), minf(1.0, 5.0 - turned))
 	for f: Finger in fingers.values():      # where the middle of the left thumb is, and how far it is out
 		if f.left: var r := 30.0 / css; paper.draw_arc(f.from, r, 0, TAU, 40, Color(1, 1, 1, 0.16), 1.5, true); paper.draw_circle(Vector2(f.at.x, f.from.y), 4.0 / css, Color(1, 1, 1, 0.34 if f.hard else 0.22), true, -1.0, true)
 	for q in marks:

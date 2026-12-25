@@ -15,13 +15,13 @@ static func make(s: String, act := Callable(), size_px := 26, w := 340.0) -> Ite
 func with(v: String, can_turn := false) -> Item: value = v; turns = can_turn; return self
 func _ready() -> void:
 	for s in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]: add_theme_stylebox_override(s, StyleBoxEmpty.new())
-	size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; mouse_entered.connect(grab_focus)
+	size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; if not Touch.on: mouse_entered.connect(grab_focus)      # a finger points at nothing until it is down
 	if Touch.on and focus_mode != FOCUS_NONE:
 		custom_minimum_size.y = Touch.row(custom_minimum_size.y); if get_parent().get_parent() is ScrollContainer: mouse_filter = MOUSE_FILTER_PASS
 func set_value(v: String) -> void: value = v; queue_redraw()
 func choices(c: PackedColorArray, index: int) -> void:
 	dots = c; at = index
-	if Touch.on and c.size(): gap = minf(30.0, (get_viewport_rect().size.x - Ui.M * 2.0 - wide - 28.0) / c.size()); if gap < 17.0: dots = PackedColorArray()
+	if Touch.on and c.size(): gap = minf(25.0, (get_viewport_rect().size.x - Ui.M * 2.0 - wide - 28.0) / c.size()); if gap < 17.0: dots = PackedColorArray()
 	custom_minimum_size.x = wide + (28.0 + dots.size() * gap if dots.size() else 0.0); queue_redraw()
 func _process(dt: float) -> void:
 	var to := 1.0 if has_focus() else 0.0
@@ -45,7 +45,7 @@ func _draw() -> void:
 	Ui.text(self, Ui.font(), Vector2(x, base), title, px, a)
 	if value == "": return
 	var small := roundi(px * 0.74); var right := size.x if dots.is_empty() else wide
-	if Touch.on: e = maxf(e, 0.6)      # what can be tapped has to be there
+	if Touch.on: e = maxf(e, 0.8)      # what can be tapped has to be there
 	if e > 0.0: for i in dots.size():
 		var c := Vector2(wide + 28.0 + i * gap, y); var mine := i == at; draw_circle(c, 6.0 if mine else 5.0, Color(dots[i], e * (1.0 if mine else 0.85)), true, -1.0, true)
 		if mine: draw_circle(c, 9.5, Color(1, 1, 1, e * 0.95), false, 1.5, true)

@@ -33,7 +33,7 @@ func _run() -> void:
 	Profile.data = Profile.FRESH.duplicate(true); Profile.data.last = "main/first_tracks"; Profile.save(); root.size = PHONE
 	app = load("res://main.tscn").instantiate(); root.add_child(app); t = Touch.it
 	while app.screen == null: await process_frame
-	await frames(); await _switching(); await _menus(); await _riding(); await _hints(); await _thumbs()
+	await frames(); await _switching(); await _menus(); await _riding(); await _hints(); _speed(); await _thumbs()
 	app.queue_free(); await frames(3); ok("the window is as it was", is_equal_approx(root.content_scale_factor, 1.0) and Ui.M == Ui.MARGIN and Touch.it == null)
 	wipe(ROOT); print("PASS" if bad == 0 else "FAILED %d" % bad); quit(bad)
 
@@ -136,3 +136,8 @@ func _thumb_ride(g: Game, from: float, stop: float) -> String:
 			n += 1; if n > 5 and not k & SkiSim.SPACE: act = 0
 		t._process(F); var until := s.t + F; Touch.play(s, until); s.run_to(until, Touch.bits()); if s.alive: s.log.clear()
 	t.fingers.clear(); return "" if s.alive else "%s at %.1f (from %d)" % [s.log[-1].why, s.beat(), from]
+## A phone that is too slow gets less to draw, one that saves its battery gets its picture back
+func _speed() -> void:
+	var a := Thrift.new(); a.app = app; a.set_process(false); app.add_child(a); a.judge(0.016); ok("a fast phone keeps everything", a.step == 0); a.judge(0.040); a.judge(0.030); ok("a slow one gets less", a.step == 2 and root.scaling_3d_scale < 1.0); a.judge(0.019); a.judge(0.019); ok("until it is fast enough", a.step == 2); a.judge(0.030); a.judge(0.030); ok("and less again when it gets harder", a.step == 4)
+	var b := Thrift.new(); b.app = app; b.set_process(false); app.add_child(b); for i in 6: if not b.settled: b.judge(0.0333)
+	ok("a fixed 30 pictures a second are left alone", b.settled and b.step == 0); a.use(0); a.queue_free(); b.queue_free(); root.scaling_3d_scale = 1.0; root.msaa_3d = Viewport.MSAA_4X

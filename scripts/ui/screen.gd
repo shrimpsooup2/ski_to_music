@@ -12,7 +12,7 @@ func cancel() -> void: app.back()     ## override: what esc does
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; modulate.a = 0.0
-	col.set_anchors_and_offsets_preset(PRESET_BOTTOM_LEFT); col.grow_vertical = GROW_DIRECTION_BEGIN; col.offset_left = Ui.M; col.offset_bottom = -Ui.M + 10.0; col.add_theme_constant_override("separation", 0); add_child(col)
+	col.set_anchors_and_offsets_preset(PRESET_BOTTOM_LEFT); col.grow_vertical = GROW_DIRECTION_BEGIN; col.offset_left = Ui.M; col.offset_bottom = -minf(Ui.M, Ui.MARGIN) + 10.0; col.add_theme_constant_override("separation", 0); add_child(col)
 	build(); _fingers(); _pick.call_deferred()
 func add(i: Control) -> Control: col.add_child(i); return i
 func head(s: String, px := 64, gap := 18.0) -> void: var l := Ui.label(s, px); col.add_child(l); col.add_child(Ui.space(gap))

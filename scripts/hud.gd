@@ -45,7 +45,7 @@ func _line(W: float) -> void:   # one segment per section of the song
 		if u > 0.0: draw_rect(Rect2(x, 28, w * u, 3), Color.WHITE)
 
 func _pill(at: Vector2, parts: Array, a: float) -> void:
-	const PX := 19; const G := 9.0; var w := -G
+	const PX := 19; const G := 9.0; var w := -G; if Touch.on and mode == "play": at.y += 176.0 - size.y      # up in the sky, a phone is too low to have it under the rider
 	for q in parts: w += _w(q[0], q[1], PX) + G
 	var sb := StyleBoxFlat.new(); sb.bg_color = Color(INK, 0.74 * a); sb.set_corner_radius_all(22); sb.anti_aliasing_size = 1.0; draw_style_box(sb, Rect2(at.x - w * 0.5 - 22, at.y - 22, w + 44, 44)); var x := at.x - w * 0.5
 	for q in parts: _t(q[0], x, at.y + 6.5, q[1], PX, q[2] * a); x += _w(q[0], q[1], PX) + G

@@ -6,7 +6,7 @@ var rows := {}                        ## slot -> its line
 func build() -> void:
 	app.game.near = true; head("customize")
 	for s: String in Gear.SLOTS:
-		var i := Item.make(Gear.SLOTS[s].name, Callable(), 26, 400.0).with("", true); i.span = 130.0; rows[s] = i; add(i)
+		var i := Item.make(Gear.SLOTS[s].name, Callable(), 26, 310.0 if Touch.on else 400.0).with("", true); i.span = 130.0; rows[s] = i; add(i)
 		i.turned.connect(func(way): var all := _all(s); _put(s, wrapi(all.find(Gear.worn(s)) + way, 0, all.size()))); i.picked.connect(func(k): _put(s, k)); i.focus_entered.connect(func(): app.game.near_ride = s not in ["shape", "body"])
 	add(Item.make("back", app.back)); _show()
 func _all(slot: String) -> Array: return Gear.ITEMS[slot].filter(Gear.is_open)      # locked things are not there
