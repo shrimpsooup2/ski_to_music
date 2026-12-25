@@ -11,7 +11,7 @@ const FACE := {   # cross-section outside the piste edge: [distance out, height]
 	Track.RIDGE: [[0.0,0.0],[0.5,-0.4],[1.1,-2.2],[2.0,-6.0],[3.2,-12.0],[5.0,-21.0],[8.0,-34.0],[13.0,-52.0],[22.0,-78.0],[36.0,-110.0],[60.0,-150.0],[95.0,-190.0],[140.0,-230.0]],
 }
 const LIFT := Mountains.LIFT
-const FLOOR := [-1.0, -0.9, -0.78, -0.55, -0.28, 0.0, 0.28, 0.55, 0.78, 0.9, 1.0]
+const FLOOR := [-1.0, -0.94, -0.87, -0.78, -0.67, -0.55, -0.44, -0.33, -0.22, -0.11, 0.0, 0.11, 0.22, 0.33, 0.44, 0.55, 0.67, 0.78, 0.87, 0.94, 1.0]
 const SIGNS := ["", "", "duck", "", "", ""]   # one of them is not taking this seriously
 
 
@@ -104,7 +104,7 @@ func outside(s: float, side: float, d: float) -> Vector2:   ## (extra x, height 
 		for i in range(1, f.size()):
 			if d < f[i][0]: h = lerpf(f[i-1][1], f[i][1], (d - f[i-1][0]) / maxf(0.01, f[i][0] - f[i-1][0])); break
 		y += w * h
-	return Vector2(d, _shoulder(y + _nz(s * 0.045, d * 0.05 + side * 7.0) * minf(d, 40.0) * 0.11, d, exposed(s)))
+	return Vector2(d, track.eased(s) * smoothstep(1.5, 16.0, d) + _shoulder(y + _nz(s * 0.045, d * 0.05 + side * 7.0) * minf(d, 40.0) * 0.11, d, exposed(s)))
 
 func in_sun(p: Vector3, sun: Vector3) -> bool:   ## can this spot see the sun past the walls of the valley?
 	if track.weight(Track.CAVE, -p.z) > 0.6: return false
@@ -115,6 +115,34 @@ func in_sun(p: Vector3, sun: Vector3) -> bool:   ## can this spot see the sun pa
 		d *= 1.32
 	return true
 
+## Where the columns of the piste go, as parts of the half width. They close up on the sides of a hole and the slope of a raised road, so that those stay sharp
+var _cut := Vector2i.ZERO
+func _columns(s: float, w: float) -> Array:
+	var a: float; var b: float; var hi := track.hole_at(s); var pins := []; var last := FLOOR.size() - 1
+	if s < 0.0: return FLOOR
+	if hi >= 0:
+		var h: Dictionary = track.holes[hi]; var e := track.hole_edges(h, s); a = e.x; b = e.y; var i := -1; var j := last + 1; var sharp := 0.10 / w
+		if h.a > -0.99: i = 0; while i < last - 5 and FLOOR[i + 1] <= h.a: i += 1
+		if h.b < 0.99: j = last; while j > 5 and FLOOR[j - 1] >= h.b: j -= 1
+		if j - i < 5: j = mini(last, i + 5); i = mini(i, j - 5)
+		_cut = Vector2i(i, j)
+		if i >= 0: pins.append_array([[i, a], [i + 1, minf(a + sharp, (a + b) * 0.5)], [i + 2, minf(a + sharp * 2.0, (a + b) * 0.5)]])
+		if j <= last: pins.append_array([[j - 2, maxf(b - sharp * 2.0, (a + b) * 0.5)], [j - 1, maxf(b - sharp, (a + b) * 0.5)], [j, b]])
+	elif track._at(track.deck[0], s) > 0.0:
+		var g: float = track.deck[2][int(s / Track.STEP)]; var x: float = track.deck[1][int(s / Track.STEP)]; a = x - Track.SIDE * (0.8 if g > 0.0 else 0.3) / w; b = x + Track.SIDE * (0.3 if g > 0.0 else 0.8) / w
+		var i := 0; while i < last - 4 and FLOOR[i + 1] <= a: i += 1
+		pins = [[i, a], [i + 3, b]]
+	if pins.is_empty(): return FLOOR
+	if pins[0][0] > 0: pins.push_front([0, -1.0])
+	if pins[-1][0] < last: pins.push_back([last, 1.0])
+	var out := []; out.resize(last + 1); var k := 0
+	for i in last + 1:
+		while k < pins.size() - 2 and i > pins[k + 1][0]: k += 1
+		if i < pins[0][0]: out[i] = pins[0][1]; continue
+		if i > pins[-1][0]: out[i] = pins[-1][1]; continue
+		var f0: float = FLOOR[pins[k][0]]; var f1: float = FLOOR[pins[k + 1][0]]; out[i] = lerpf(pins[k][1], pins[k + 1][1], clampf((FLOOR[i] - f0) / (f1 - f0), 0.0, 1.0))
+	return out
+
 func _terrain() -> void:
 	# rows line up exactly with ramp lips and crevasse edges so they stay razor sharp
 	var rows: Array[float] = []
@@ -123,6 +151,10 @@ func _terrain() -> void:
 	while s < track.length - 1.0: rows.append(s); s += 1.4
 	for k in track.kickers: rows.append(k.s - 0.05); rows.append(k.s + 0.22)
 	for g in track.gaps: rows.append_array([g.s - 0.12, g.s + 0.04, g.s + 0.12, g.s1 - 0.12, g.s1 - 0.04, g.s1 + 0.12])
+	for k in track.kickers: if k.has("ledge"): rows.append_array([k.s, k.s + Track.STEP])
+	for h in track.holes:
+		rows.append_array([h.s - 0.04, h.s + 0.04, h.s1 - 0.04, h.s1 + 0.04])
+		if not h.sheer: for i in range(1, int(h.ease / 0.4)): rows.append_array([h.s + i * 0.4, h.s1 - i * 0.4])      # the ends curve quickly
 	rows.sort()
 	var pts: int = FACE[0].size(); var cols := FLOOR.size() + (pts - 1) * 2
 	var P := PackedVector3Array(); P.resize(rows.size() * cols)
@@ -135,13 +167,16 @@ func _terrain() -> void:
 		var sink := 0.0      # in a ridge the ground does not end in a wall, it drops off steeper and steeper
 		for g in track.gaps: if s > g.s and s < g.s1: var e := minf(s - g.s, g.s1 - s); sink = minf(150.0, 1.0 + e * 1.8 + e * e * 0.16); deep = 48.0 if s > g.s + 0.08 and s < g.s1 - 0.08 else 0.7   # a snow lip, then sheer ice
 		var wt := _made(s, 0.0); var core: float = wt[3]
-		var ez := exposed(s)
+		var ez := exposed(s); var ease := track.eased(s)
+		var at := _columns(s, w); var hi := track.hole_at(s) if s > 0.0 else -1; var h0 := -9; var h1 := -9; var pit := 0.0      # h0, h1: the columns on the two sides of a crevasse that takes only part of the piste
+		if hi >= 0 and deep == 0.0: h0 = _cut.x; h1 = _cut.y; var he := track.hole_edges(track.holes[hi], s); pit = 48.0 * smoothstep(0.0, 0.25, (he.y - he.x) * w) if s > track.holes[hi].s and s < track.holes[hi].s1 else 0.0
 		for q in cols:
-			var i := r * cols + q; var x: float; var y: float; var groom := 0.0
+			var i := r * cols + q; var x: float; var y: float; var groom := 0.0; var down := 0.0
 			var fi := q - (pts - 1)
 			if fi >= 0 and fi < FLOOR.size():
-				x = c + FLOOR[fi] * w; y = track.surface(s, x) - (lerpf(deep, sink, core) + core * minf(sink * 0.22, 5.0) * _nz(s * 0.33, fi * 1.3) if deep > 0.7 else deep)
-				groom = smoothstep(1.0, 0.86, absf(FLOOR[fi])) if deep == 0.0 else 0.0
+				x = c + at[fi] * w; y = track.surface(s, x) - (lerpf(deep, sink, core) + core * minf(sink * 0.22, 5.0) * _nz(s * 0.33, fi * 1.3) if deep > 0.7 else deep)
+				groom = smoothstep(1.0, 0.86, absf(FLOOR[fi])) * smoothstep(1.3, 0.5, absf(track.tilt(s, x))) if deep == 0.0 else 0.0
+				if fi > h0 and fi < h1: down = pit if fi > h0 + 1 and fi < h1 - 1 else minf(pit, 0.7); y -= down; groom = 0.0
 			else:
 				var side := -1.0 if fi < 0 else 1.0
 				var j := -fi if fi < 0 else fi - FLOOR.size() + 1
@@ -152,12 +187,15 @@ func _terrain() -> void:
 				y += rough * _nz(s * 0.23, j * 0.9 + side * 13.0) * 0.7 + _nz(s * 0.045, ex * 0.05 + side * 7.0) * minf(ex, 40.0) * 0.11 + wt[3] * smoothstep(4.0, 30.0, ex) * (_nz(s * 0.028, j * 0.8 + side * 3.0) * 20.0 + _nz(s * 0.09, j * 1.3) * 7.0)
 				if wt[3] < 0.95: y = _shoulder(y, ex, ez * (1.0 - wt[3]))
 				x = c + side * (w + ex)
-				y += track.floor_y(s) + track.surface(s, c + side * w) - track.floor_y(s)
+				y += track.surface(s, c + side * w) + ease * smoothstep(1.5, 16.0, ex)
+				if pit > 0.0 and j < 3 and (h0 < 0 if fi < 0 else h1 > FLOOR.size() - 1): down = pit * (1.0 - j / 3.0); y -= down
 				if deep > 0.0: y -= lerpf(deep * maxf(0.0, 1.0 - j / 3.0), sink + minf(sink * 0.22, 5.0) * _nz(s * 0.33, j * 1.3 + side * 20.0), core)      # a gap in a ridge goes all the way down into the clouds
 			P[i] = Vector3(x, y, -s); UVs[i] = Vector2(x - c, s)
 			L[i] = cave.floor_light(s, x, y) if cave else Vector2.ZERO; var ice: float = wt[2]
 			if deep > 0.0:   # crevasse: ice up to a little above the lip, then whatever the walls are made of
 				var over := maxi(0, maxi(-fi, fi - FLOOR.size() + 1)); L[i].x = 1.0 - deep * maxf(0.0, 1.0 - over / 3.0) / 48.0; ice = maxf(ice, (1.0 - smoothstep(2.0, 5.5, over)) * (1.0 - wt[3]))      # a ridge is rock all the way down
+			if fi >= 0 and fi < FLOOR.size() and s > 0.0 and track._at(track.deck[0], s) > 0.4: var bare := smoothstep(0.7, 1.3, absf(track.tilt(s, x))); if bare > 0.0: ice = maxf(ice, bare); L[i].x = lerpf(L[i].x, 1.0, bare)      # the side of a raised road is cut ice
+			if pit > 0.0 and fi >= h0 and fi <= h1 or down > 0.0: L[i].x = 1.0 - down / 48.0; ice = 1.0
 			C[i] = Color(groom, wt[1], ice, wt[3])
 		if r % 500 == 499: await _step(0.45 * r / rows.size())
 	var N := PackedVector3Array(); N.resize(P.size())
@@ -254,6 +292,11 @@ func _forest() -> void:
 				if rng.randf() < 0.10 and track.weight(Track.CAVE, s) < 0.1: stones[rng.randi() % 3].append(_stone(s, side, rng.randf_range(0.7, 1.2), rng.randf_range(0.5, 1.1)))
 			elif ri > 0.7 and rng.randf() < 0.22 and not track.in_gap(s + 3.0) and not track.in_gap(s - 3.0): stones[rng.randi() % 3].append(_stone(s, side, rng.randf_range(0.8, 3.0), rng.randf_range(0.9, 2.4)))
 		s += 3.6
+	for k in track.kickers: if k.has("ledge"):      # bands of rock where the mountain breaks off
+		var hd := track.floor_y(k.s) - track.floor_y(k.s + 0.5)
+		for side: float in [-1.0, 1.0]:
+			for i in 7: var d := rng.randf_range(0.3, 1.2) + i * 1.5; var rad := rng.randf_range(0.8, 1.3) * clampf(hd * 0.42, 0.9, 3.0); var q := _stone(k.s + 0.7, side, d + rad * 0.45, rad); q.origin.y = track.surface(k.s, track.center(k.s) + side * track.half(k.s)) + outside(k.s, side, d).y - rad * rng.randf_range(0.25, 0.7); stones[rng.randi() % 3].append(q)
+			for i in 5: var rad := rng.randf_range(0.5, 0.8) * clampf(hd * 0.4, 0.8, 2.2); var u := side * track.half(k.s) * rng.randf_range(0.05, 1.0); stones[rng.randi() % 3].append(Transform3D(Basis.from_euler(Vector3(rng.randf() * TAU, rng.randf() * TAU, 0)).scaled(Vector3(1.3, 0.8, 0.7) * rad), Vector3(track.center(k.s) + u, track.surface(k.s, track.center(k.s) + u) - rad * 0.75 - 0.12, -k.s - rad * 0.25)))      # and under the lip, where you only see them from below or in passing
 	for i in 3:
 		var lite := conifer(i + 1, 12, 5, true)
 		_multi(conifer(i + 1, 21, 6), mats.tree, near[i], 95.0, false, 0.0, false, 40.0); _multi(lite, mats.tree, near[i], 340.0, false, 95.0, false, 40.0); _multi(lite, mats.tree, near[i], 130.0, true, 0.0, true, 40.0)
@@ -275,7 +318,7 @@ func _cyl(r0: float, r1: float, h: float, seg := 10) -> CylinderMesh:
 	var c := CylinderMesh.new(); c.top_radius = r1; c.bottom_radius = r0; c.height = h; c.radial_segments = seg; c.rings = 2; return c
 
 func _strip(s0: float, s1: float, mat: Material, up: float, inset := 0.4) -> void:   # a carpet that hugs the snow
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var rn := maxi(1, int((s1 - s0) / 1.0)); const A := 9
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var rn := maxi(1, int((s1 - s0) / 1.0)); const A := 21
 	for r in rn + 1:
 		var s := lerpf(s0, s1, r / float(rn)); var w := track.half(s) - inset
 		for a in A:
@@ -285,6 +328,17 @@ func _strip(s0: float, s1: float, mat: Material, up: float, inset := 0.4) -> voi
 		var i := r * A + a
 		for k in [i, i + A, i + 1, i + 1, i + A, i + A + 1]: st.add_index(k)
 	var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = mat; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
+
+func _rim(h: Dictionary) -> void:      # blue dye along both sides of a crevasse
+	for z in 2:
+		if (h.a if z == 0 else -h.b) < -0.99: continue
+		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var rn := maxi(2, int((h.s1 - h.s) / 0.4)); var sg := -1.0 if z == 0 else 1.0
+		for i in rn + 1:
+			var s := lerpf(h.s + 0.1, h.s1 - 0.1, i / float(rn)); var x := track.center(s) + track.hole_edges(h, s)[z] * track.half(s)
+			var bend := (track.hole_edges(h, s + 0.2)[z] - track.hole_edges(h, s - 0.2)[z]) * track.half(s) / 0.4; var out := Vector2(sg, -sg * bend).normalized()      # square to the edge, so the line keeps its width where it curves
+			for a: float in [0.10, 0.42]: st.set_normal(Vector3.UP); st.set_uv(Vector2(a, s)); st.add_vertex(pos(s + out.y * a, x + out.x * a, 0.035))
+		for i in rn: for k in [0, 2, 1, 1, 2, 3]: st.add_index(i * 2 + k)
+		var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = mats.dye; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
 
 func snowman(big := 1.0) -> Node3D:
 	var m := Node3D.new(); var sp := SphereMesh.new(); sp.radius = 0.5; sp.height = 1.0; sp.radial_segments = 20; sp.rings = 12
@@ -333,7 +387,8 @@ func _props() -> void:
 	for i in 2:
 		var m := _std([Color(1.0, 0.30, 0.04), Color(0.05, 0.55, 1.0)][i], 0.5); m.emission_enabled = true; m.emission = m.albedo_color; m.emission_energy_multiplier = 1.0; mats["tip%d" % i] = m
 		_multi(tip, m, tips[i], 260.0, false)
-	for k in track.kickers: _strip(k.s - 0.65, k.s - 0.06, mats.dye, 0.035, 0.1); _strip(k.s - k.len * 0.62, k.s - k.len * 0.62 + 0.35, mats.dye, 0.035, 0.1)
+	for k in track.kickers: _strip(k.s - 0.65, k.s - 0.06, mats.dye, 0.035, 0.1); if not k.has("ledge"): _strip(k.s - k.len * 0.62, k.s - k.len * 0.62 + 0.35, mats.dye, 0.035, 0.1)
+	for h in track.holes: _rim(h)
 	for g in track.gaps: _strip(g.s - 0.8, g.s - 0.14, mats.dye, 0.035, 0.1); _strip(g.s1 + 0.14, g.s1 + 0.5, mats.dye, 0.035, 0.1)
 	var stones := [[], [], [], []]; var sign_i := 0
 	for o in track.obstacles:

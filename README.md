@@ -20,7 +20,6 @@ Without it that level runs in silence. The other two come with their music.
 | Shift + A D | turn harder |
 | Space | jump (always lasts the same number of beats) |
 | W A S D in the air | steer |
-| Space + A D on a rail | jump across to the next one |
 | Shift + W / S / A / D in the air | dive / float / drop diagonally |
 | Space held + S in the air | double jump |
 | Space held + W, A or D in the air | slam down, down-left, down-right |
@@ -33,11 +32,24 @@ Distance down the hill is a function of song time (`scripts/track.gd`), so the c
 
 ## What is on the course
 
-Corridors, logs, rocks, crevasses, ramps, rollers, banners to slam under, and since black snow also: slalom gates (missing one costs nothing), rails to slide along and jump between, rings in the air that throw you on to the next one, walls of ice that only a slam breaks, and blocks and trees that come down in front of you on the beat. Bright orange means "go here". How each of them behaves is in `scripts/sim.gd`, how it looks and moves is in `scripts/things.gd`.
+Logs, rocks, trees, crevasses, ramps, rollers, banners to slam under, speed pads. What makes one part of a song ride differently from the next is mostly the land they stand on:
+
+| Land | What it does |
+| --- | --- |
+| `ledge` | a cliff. You leave it with just enough of a push to come down on the beat |
+| `pipe` | the sides curl up. Hold a key to ride up there, let go and you swing across, always in the same number of beats, however high you were. With `side` it is a bank that carries you round a corner |
+| `lean` | the slope tips over and pulls you to one side |
+| `moguls` | a field of bumps, one row each beat |
+| `deck` | a raised road on one side: a high way and a low way |
+| `hole` | a crevasse across part of the piste. In a halfpipe that means riding the walls |
+
+There is also a set of things that move: slalom gates, rails, rings that throw you on to the next one, walls of ice that only a slam breaks, and blocks and trees that come down in front of you on the beat. No level on the list uses them yet. `levels/new_moves.json` is a whole course of them, to ride it: `godot -- level=main/new_moves`.
+
+How all of it behaves is in `scripts/track.gd` (the land) and `scripts/sim.gd`, how it looks is in `scripts/world.gd` and `scripts/things.gd`.
 
 ## Making a level
 
-A level is one JSON file in `levels`, and `levels/main.json` lists the built-in ones in order. `id`, `title`, `artist`, `author` and `piste` (green, blue, red or black: how hard it is) say what it is, the rest is the course. `opening` is for songs that start quietly: how many beats the camera takes from the title to the ride. `black_snow.json` and `shiawase.json` are written by `tools/make_black_snow.py` and `tools/make_shiawase.py`, where each line is a move on a beat; `first_tracks.json` is a shorter, easier one written by hand. Everything is `[beat, value]`: `speed`, `grade` (steepness), `width` (half width in metres), `center` (where the corridor goes), `walls` (forest, canyon, cave, ridge), `sections` (checkpoints, and the time of day and weather for that part) `energy` (how hard the world pumps) and `events` (kicker, gap, log, rock, tree, fin, arch, pillar, roll, pad, snowman, gate). `do` is what the autopilot presses, used to prove the level can be finished.
+A level is one JSON file in `levels`, and `levels/main.json` lists the built-in ones in order. `id`, `title`, `artist`, `author` and `piste` (green, blue, red or black: how hard it is) say what it is, the rest is the course. `opening` is for songs that start quietly: how many beats the camera takes from the title to the ride. `black_snow.json`, `new_moves.json` and `shiawase.json` are written by the `tools/make_*.py` of the same name, where each line is a move on a beat; `first_tracks.json` is a shorter, easier one written by hand. Everything is `[beat, value]`: `speed`, `grade` (steepness), `width` (half width in metres), `center` (where the corridor goes), `walls` (forest, canyon, cave, ridge), `sections` (checkpoints, and the time of day and weather for that part) `energy` (how hard the world pumps) and `events` (kicker, gap, log, rock, tree, fin, arch, pillar, roll, pad, snowman, gate). `do` is what the autopilot presses, used to prove the level can be finished.
 
 ## How the game is put together
 
@@ -86,6 +98,7 @@ Levels come from three places, main, yours and online, and all go through `Level
 ```
 godot --headless -s tests/run_bot.gd         # every checkpoint can be finished
 godot --headless -s tests/test_controls.gd   # the controls do what the table says
+godot --headless -s tests/test_land.gd       # the rules of cliffs, halfpipes, banks, moguls and the rest of the land
 godot --headless -s tests/test_things.gd     # the rules of rails, rings, ice walls and everything that falls
 godot --headless -s tests/test_app.gd        # menus, levels, saves, drafts, online
 godot --headless -s tests/sloppy.gd          # how forgiving it is with slow, mistimed input

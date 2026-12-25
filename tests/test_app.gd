@@ -33,7 +33,7 @@ func _run() -> void:
 
 func _levels() -> void:
 	for l in Library.list(Level.MAIN): ok("main level %s is clean %s" % [l.id(), l.problems], l.ok())
-	ok("the levels follow each other", Library.list(Level.MAIN)[0].id() == "black_snow" and Library.after(Library.find("main/black_snow")).id() == "first_tracks" and Library.after(Library.find("main/first_tracks")).id() == "shiawase" and Library.after(Library.find("main/shiawase")) == null)
+	ok("the levels follow each other", Library.list(Level.MAIN)[0].id() == "black_snow" and Library.find("main/new_moves") != null and Library.after(Library.find("main/new_moves")) == null and Library.after(Library.find("main/black_snow")).id() == "first_tracks" and Library.after(Library.find("main/first_tracks")).id() == "shiawase" and Library.after(Library.find("main/shiawase")) == null)
 	var good: Dictionary = Library.find("main/shiawase").data.duplicate(true); good.music = "song.ogg"; ok("the same level is fine from outside", Level.of(good, Level.ONLINE).ok())
 	var hurt := {"id": "../../x", "title": "", "music": "../song.ogg", "bpm": 0, "end_beat": INF, "last_beat": "many", "speed": [], "width": [[0, 0.0]], "center": [[8, 0], [2, 0]], "walls": [[0, "lava"]], "sections": [{"b": 0, "sky": "none"}], "events": [{"b": 4, "t": "gap", "len": 900}], "format": 99, "tips": [[1, 2, 3]], "energy": {}}
 	for k in hurt: var d := good.duplicate(true); d[k] = hurt[k]; ok("refuses a bad %s" % k, not Level.of(d, Level.ONLINE).ok())

@@ -305,7 +305,7 @@ func _place(dt: float) -> void:
 	skier.mat.set_shader_parameter("fill", lerpf(0.14, 0.34, maxf(world.sky_now.get("night", 0.0), track.weight(Track.CAVE, s))) + 0.30 * nearness)      # a lamp of its own on the customize page, so that colors look like themselves
 	skier.visible = not sim.ghost() or mode != "play" or fposmod(song * 9.0, 1.0) < 0.72
 	# shadow marker, snow, tracks
-	var hgt := p.y - track.surface(s, p.x); shadow.visible = not track.in_gap(s); var ss := clampf(1.25 - hgt * 0.05, 0.6, 1.25)
+	var hgt := p.y - track.surface(s, p.x); shadow.visible = not track.in_gap(s) and not track.in_hole(s, p.x); var ss := clampf(1.25 - hgt * 0.05, 0.6, 1.25)
 	var low := 1.0 - clampf(hgt * 2.5, 0.0, 1.0); (shadow.material_override as StandardMaterial3D).albedo_color.a = lerpf(0.75, 0.62, low)   # in the air it marks where you land, on the snow it is the dark right under you
 	shadow.global_transform = Transform3D(Basis(Vector3.RIGHT, atan(gr)).scaled(Vector3(ss, 1, ss * 1.3)) if low <= 0.0 else skier.basis.orthonormalized() * Basis.from_scale(Vector3(0.85, 1, 1.25)), Vector3(p.x, track.surface(s, p.x) + lerpf(0.10, 0.035, low), -s))
 	# snow comes off the working edge: outwards, up, and still carrying most of our speed (or it would be gone in a blink)
@@ -334,17 +334,17 @@ func _camera(dt: float) -> void:
 		if mode == "win": var a := 0.6 + end_t * 0.25; want = p + Vector3(sin(a) * 5.2, 1.9, -cos(a) * 5.2); look = p + Vector3(0, 1.5, 0) + Vector3(cos(a), 0, sin(a)) * 1.35
 		var f := 1.0 - exp(-4.0 * dt); cam_pos = cam_pos.lerp(want, f if mode == "win" else 1.0); cam_look = cam_look.lerp(look, f if mode == "win" else 1.0); cam_roll = lerpf(cam_roll, 0.0, f)
 	else:
-		var hgt := clampf(p.y - track.surface(s, p.x), 0.0, 30.0) if mode == "play" else 0.0; var sc := maxf(s - back, -60.0); var w := track.half(sc) - 0.9
-		var ground := track.surface(sc, clampf(p.x, track.center(sc) - w, track.center(sc) + w)); cam_h = lerpf(cam_h, hgt, 1.0 - exp(-(16.0 if sim.slam else 9.0) * dt))
+		var hgt := clampf(p.y - track.surface(s, p.x) - track.eased(s), 0.0, 40.0) if mode == "play" else 0.0; var sc := maxf(s - back, -60.0); var w := track.half(sc) - 0.9
+		var ground := track.surface(sc, clampf(p.x, track.center(sc) - w, track.center(sc) + w)); var real := ground; ground += track.eased(sc); cam_h = lerpf(cam_h, hgt, 1.0 - exp(-(16.0 if sim.slam else 9.0) * dt))
 		var ahead := s + 15.0; var mid := lerpf(p.x, track.center(sc), 0.12)
 		var roof := lerpf(9999.0, track.floor_y(sc) + 13.5, smoothstep(0.3, 0.7, track.weight(Track.CAVE, sc)))
-		want = Vector3(clampf(mid, track.center(sc) - w, track.center(sc) + w), maxf(minf(ground + 2.45 + cam_h * 0.86, roof), ground + 1.2), -(s - back - cam_h * 0.10))
-		look = Vector3(lerpf(p.x, track.center(ahead), 0.42), lerpf(track.floor_y(ahead) + 1.6, p.y + 0.75, 0.62), -ahead)
+		want = Vector3(clampf(mid, track.center(sc) - w, track.center(sc) + w), maxf(minf(ground + 2.45 + cam_h * 0.86, roof), maxf(ground, real) + 1.2), -(s - back - cam_h * 0.10))
+		look = Vector3(lerpf(p.x, track.center(ahead), 0.42), lerpf(track.floor_y(ahead) + track.eased(ahead) + 1.6, p.y + 0.75, 0.62), -ahead)
 		if mode == "dead": want = cam_pos.lerp(p + Vector3(0, 2.8, 6.0), 0.5); want.y = maxf(want.y, track.surface(-want.z, clampf(want.x, track.center(-want.z) - 3, track.center(-want.z) + 3)) + 1.6); look = p + Vector3(0, 0.6, 0)
 		var fx := 1.0 - exp(-13.0 * dt); var fy := 1.0 - exp(-22.0 * dt); if mode == "dead": fx = 1.0 - exp(-5.0 * dt); fy = fx
 		if title_f > 0.0 and mode == "play": title_f = maxf(0.0, title_f - dt * (1.0 / slow if slow > 0.0 else 2.1)); var e := 1.0 if slow > 0.0 else 1.0 - pow(title_f, 3.0); fx = maxf(0.02, e * e); fy = fx; cam_pos.z = lerpf(cam_pos.z, want.z, e)
 		else: cam_pos.z = want.z if mode == "play" else lerpf(cam_pos.z, want.z, fx)
-		cam_pos.x = lerpf(cam_pos.x, want.x, fx); var fl := track.floor_y(s) if mode == "play" else 0.0; var dy := fl - cam_floor if mode == "play" and cam_floor != 0.0 else 0.0; cam_floor = fl
+		cam_pos.x = lerpf(cam_pos.x, want.x, fx); var fl := track.floor_y(s) + track.eased(s) if mode == "play" else 0.0; var dy := fl - cam_floor if mode == "play" and cam_floor != 0.0 else 0.0; cam_floor = fl
 		cam_pos.y = lerpf(cam_pos.y + dy, want.y, fy); cam_look = Vector3(lerpf(cam_look.x, look.x, fx), lerpf(cam_look.y + dy, look.y, fy), look.z if mode == "play" and title_f <= 0.0 else lerpf(cam_look.z, look.z, fx))
 		cam_roll = lerpf(cam_roll, -sim.vx * 0.0052, 1.0 - exp(-10.0 * dt)) if mode == "play" else lerpf(cam_roll, 0.12, fx)
 	var at := cam_pos; var to := cam_look

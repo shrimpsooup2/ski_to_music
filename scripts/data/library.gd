@@ -22,6 +22,7 @@ static func find(key: String) -> Level:      ## "main/shiawase", or null
 	var id := key.get_slice("/", 1); var source := key.get_slice("/", 0)
 	if source not in [Level.MAIN, Level.MINE, Level.ONLINE] or not Level.safe_id(id): return null
 	for l in list(source): if l.ok() and l.id() == id: return l
+	if source == Level.MAIN and FileAccess.file_exists("res://levels/%s.json" % id): var l := Level.open("res://levels/%s.json" % id, source); if l.ok(): return l      # part of the game, but not on the list yet
 	return null
 static func after(l: Level) -> Level:        ## the next main level, or null
 	if l.source != Level.MAIN: return null

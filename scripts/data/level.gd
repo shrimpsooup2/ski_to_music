@@ -14,6 +14,14 @@ const THINGS := {                                                          ## th
 	"kicker": {"air": [1.0, 6.0, 2.0]}, "roll": {"n": [1.0, 4.0, 1.0]}, "gap": {"len": [0.5, 40.0, 2.0]}, "arch": {"clear": [3.0, 8.0, 4.0]},
 	"rock": {"x": [-0.9, 0.9, 0.0]}, "tree": {"x": [-0.9, 0.9, 0.0]}, "pillar": {"x": [-0.9, 0.9, 0.0]}, "snowman": {"x": [-0.9, 0.9, 0.0]},
 	"fin": {"x": [-0.9, 0.9, 0.0], "len": [0.3, 3.0, 1.0]},
+	# the land itself
+	"ledge": {"h": [0.5, 40.0, 2.5], "air": [0.5, 8.0, 1.0]},                                                                 # a cliff, h metres down. You land "air" beats later without doing anything
+	"pipe": {"len": [2.0, 64.0, 8.0], "up": [0.5, 9.0, 4.0], "side": [-1.0, 1.0, 0.0], "swing": [1.0, 16.0, 4.0], "ease": [0.2, 8.0, 1.5]},      # the sides curl up: both for a halfpipe, one for a banked corner. Let go, and you swing across in "swing" beats
+	"lean": {"len": [1.0, 64.0, 8.0], "by": [-1.0, 1.0, 0.3], "ease": [0.2, 8.0, 1.5]},                                       # the slope tips over, up on the right for plus
+	"moguls": {"len": [2.0, 64.0, 8.0], "h": [0.2, 2.0, 0.9], "ease": [0.2, 8.0, 1.5]},                                       # a field of bumps, one row each beat
+	"deck": {"len": [2.0, 64.0, 8.0], "x": [-0.6, 0.6, 0.0], "side": [-1.0, 1.0, 1.0], "h": [0.5, 6.0, 2.6], "ease": [0.2, 8.0, 1.0]},           # a raised road from x to the edge: a high way and a low way
+	"hole": {"len": [0.4, 40.0, 4.0], "from": [-1.0, 1.0, -0.5], "to": [-1.0, 1.0, 0.5], "sheer": [0.0, 1.0, 0.0]},           # a crevasse across part of the piste. Opens and closes like a lens, or straight across when sheer
+	# things that move
 	"flags": {"x": [-0.9, 0.9, 0.0]},                                                                                        # slalom gate: ride through it, missing one costs nothing
 	"rail": {"x": [-0.9, 0.9, 0.0], "to": [-0.9, 0.9, 0.0], "len": [1.0, 32.0, 4.0]},                                        # slides you from x to "to". Starts on snow: ride onto it. Starts over a drop: jump onto it
 	"hoop": {"x": [-0.9, 0.9, 0.0], "up": [1.0, 14.0, 4.0], "air": [1.0, 6.0, 2.0], "to": [0.0, 14.0, 4.0]},                 # a ring in the air. Throws you on, to arrive at height "to" exactly "air" beats later

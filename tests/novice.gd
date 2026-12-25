@@ -16,7 +16,8 @@ func _init() -> void:
 				if sim.t > next: next = sim.t + rng.randf_range(0.3, 0.7); off = rng.randfn(0.0, k.aim)
 				seen.append(Vector2(sim.x, sim.vx)); var p: Vector2 = seen[0] if seen.size() <= n else seen.pop_front(); var x: float = p.x + p.y * k.lag * k.trust + (sim.vx - p.y) * k.lag * 0.4 * k.trust      # where they think they are
 				var moves := bot.input(sim) & (SkiSim.SPACE | SkiSim.U | SkiSim.D | (SkiSim.L | SkiSim.R if bot.input(sim) & SkiSim.SPACE else 0))
-				var want := (bot._x(sim.s + 0.26 * sim.speed) + off - x) / 0.24; keys = 0
+				var want := (bot._x(sim.s + 0.26 * sim.speed) + off - x) / 0.24; if sim.grounded: want += clampf(tr.tilt(sim.s, x), -1.0, 1.0) * SkiSim.PULL      # you feel the slope pull, and hold against it
+				keys = 0
 				if absf(want) > 5.0: keys = SkiSim.R if want > 0.0 else SkiSim.L; if absf(want) > 17.0 and sim.beat() >= float(o.shift): keys |= SkiSim.SHIFT
 				sim.step(moves if moves & SkiSim.SPACE else keys); if sim.alive: sim.log.clear()
 			if not sim.alive: lost += 1; var w := "%s@%d" % [sim.log[-1].why, sim.beat()]; died[w] = died.get(w, 0) + 1

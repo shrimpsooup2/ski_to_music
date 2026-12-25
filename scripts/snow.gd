@@ -74,7 +74,7 @@ func tick(dt: float) -> void:
 		b.t += dt; b.v.y -= 22.0 * dt; b.p += b.v * dt; b.a += b.w * dt; var s: float = -b.p.z
 		if b.v.y < 0.0 or b.t > 0.2:
 			var y := track.surface(s, b.p.x)
-			if b.p.y < y and b.p.y > y - 1.5 and not track.in_gap(s):
+			if b.p.y < y and b.p.y > y - 1.5 and not track.in_gap(s) and not track.in_hole(s, b.p.x):
 				var slope: float = track.grade(s) * -b.v.z; b.p.y = y; var hit: float = slope - b.v.y
 				if hit > 3.0: b.s *= 0.86; b.v = Vector3(b.v.x * 0.72, slope + hit * 0.34, b.v.z * 0.88)
 				else: b.v = Vector3(b.v.x * exp(-3.0 * dt), slope, b.v.z * exp(-1.8 * dt))

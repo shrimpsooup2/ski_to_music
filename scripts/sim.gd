@@ -11,6 +11,7 @@ const TURN := 16.0;     const TURN_HARD := 29.0      # sideways m/s
 const AIR := 14.0;      const AIR_HARD := 26.0
 const SLAM := 64.0
 const DIAG := Vector2(46.0, 34.0)
+const PULL := 18.0             ## how fast a steep side pushes you back down, for each metre up per metre across
 const BREAK := 0.62            ## a slam breaks the ice this many seconds ahead of you
 
 var track: Track
@@ -91,8 +92,9 @@ func step(inp: int) -> void:
 
 	if not rail.is_empty(): _grind(dir, slope_v); _hits(s0); return
 	if grounded:
-		var want := dir * (TURN_HARD if hard else TURN)
-		vx = lerpf(vx, want, 1.0 - exp(-(17.0 if dir else 12.0) * DT))
+		var tilt := clampf(track.tilt(s, x), -1.6, 1.6); var free := track._at(track.loose, s) if dir == 0 else 0.0      # hands off on a tilted slope: you are a pendulum
+		var want := dir * (TURN_HARD if hard else TURN) - tilt * PULL * (1.0 - free)
+		vx = lerpf(vx, want, 1.0 - exp(-(17.0 if dir else lerpf(12.0, 0.5, free)) * DT)) - tilt * free * track._at(track.draw, s) * DT
 		if _buffer > 0.0: _jump(slope_v)
 	else:
 		air_t += DT
@@ -106,7 +108,7 @@ func step(inp: int) -> void:
 		var gv := (g - y) / DT
 		if g - y > 1.0 and not ghost(): die("cliff"); return
 		var lift := (track.profile(s) - track.profile(s0)) / DT
-		var off := g < track.surface(s, x) - 1.0
+		var off := g < track.surface(s, x) - 1.0 or y - g > 0.35
 		if lift < _lift - 3.2 or off:         # the ground dropped away: we fly
 			grounded = false; jumped = false; double_used = false; slam = 0; air_t = 0.0
 			var k := track.kicker_at(s)
