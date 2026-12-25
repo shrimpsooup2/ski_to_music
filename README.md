@@ -46,13 +46,13 @@ main.tscn -> App ----- one Game at a time: a ride down one Level
 | --- | --- |
 | a built-in level | a file in `levels`, its id in `levels/main.json` |
 | a menu page | a `Screen` in `scripts/ui`, its name in `App.SCREENS` |
-| something to wear | a line in `Gear.ITEMS` (`scripts/data/gear.gd`). A whole new slot also needs a line in `Skier.wear()` |
+| something to wear | a line in `Gear.ITEMS` (`scripts/data/gear.gd`), for a new body shape also its mesh in `Figure`. A whole new slot also needs a line in `Skier.wear()` |
 | a setting | a default in `Profile.FRESH`, a line in `settings_screen.gd`, its effect in `App.settle()` |
 | a kind of obstacle | `Level.THINGS`, then `Track`, `World` and `SkiSim` |
 | editor tools | `scripts/ui/editor_screen.gd`. They change the level through `Draft`, which has undo, checks and saving |
 | the level server | a `Host` in `scripts/data/online.gd`: browse, fetch, publish |
 
-**Built:** the menus, main levels, progress, settings, and the ground under the rest. **Not built yet:** the editor's tools (the page shows a level and rides from any beat), more things to wear, and the server.
+**Built:** the menus, main levels, progress, settings, customization, and the ground under the rest. **Not built yet:** the editor's tools (the page shows a level and rides from any beat), and the server.
 
 Levels come from three places, main, yours and online, and all go through `Level.check()`, so a broken or hostile file is refused with a reason instead of crashing the game. Your own live in the user folder as `levels/<id>/level.json` with the song beside it. Online levels only name their song: song files are never sent or fetched, everybody adds their own copy to `songs` in the user folder. You can only publish a level you have finished yourself, and changing a course resets the record on it.
 
@@ -64,8 +64,9 @@ Levels come from three places, main, yours and online, and all go through `Level
 - `scripts/world.gd`: terrain, forest and props.
 - `scripts/ice_cave.gd` and `shaders/cave*.gdshader`: the glacier cave: one skin of melted cups, lit through the ice and from its mouths and melt shafts. `shaders/cave_ice.gdshaderinc` is the ice itself, also used for the walls of crevasses. `tools/make_ice.py` bakes the cups.
 - `scripts/moods.gd`: time of day, light and weather for each part of a song. `scripts/weather.gd`: snow, wind, mist and lightning.
-- `scripts/skier.gd`: the bean. Every part of its motion is a stiff spring. It floats above its skis (`FLOAT`), nothing ties them together.
-- `scripts/ski.gd` and `shaders/ski.gdshader`: the skis and their bindings, one mesh and one material each. `Ski.LOOK` lists everything a pair in `Gear.ITEMS` can change: colours, where the cuts are, lines, carbon or wood. `scripts/shape.gd` is the kit they are modelled with, `tools/make_ski.py` bakes the scratches and the dusting of snow.
+- `scripts/skier.gd`: the rider. Every part of its motion is a stiff spring. It floats above its skis or snowboard (`FLOAT`), nothing ties them together. What it wears never changes how it rides.
+- `scripts/data/gear.gd`: everything there is to wear: shapes, colors, styles, paints. `scripts/figure.gd` makes the shapes. A new one needs to stand on the ground and say how tall it is.
+- `scripts/ski.gd` and `shaders/ski.gdshader`: skis and snowboards with their bindings, one mesh and one material each. `Ski.FORM` is the outline, `Ski.LOOK` the graphic and the colors, and a style or paint in `Gear.ITEMS` can change any of it. `scripts/board.gd`: the snowboard bindings. `scripts/shape.gd` is the kit they are modelled with, `tools/make_ski.py` bakes the scratches and the dusting of snow.
 - `scripts/fx.gd` and `shaders/fx_*`: impact effects in the scene: shock rings, blades of light, afterimages, snow plumes.
 - `scripts/overlay.gd`: screen-space strokes and glints. `shaders/post.gdshader`: impact frames, light shafts, film grade.
 - `scripts/cloud_sea.gd`: the sea of clouds. `scripts/mountains.gd`: the skyline. `tools/make_mountains.py`: bakes the skyline from real elevation data around Zermatt.

@@ -1,59 +1,81 @@
 class_name Ski
 extends Node3D
-## One ski with its binding, which stays open: the bean floats above the skis and nothing ties it to them. The origin is under the binding, forward is -z, the base is at about y = 0.
-## All of it is built here once, in metres, and bent, painted and lit by shaders/ski.gdshader: one mesh, one material.
+## Something to ride: one ski, or a snowboard, with its binding. The binding stays open: the bean floats above it and nothing ties the two together.
+## The origin is under the binding, forward is -z, the base is at about y = 0. All of it is built here once, in metres, and bent, painted and lit by shaders/ski.gdshader: one mesh, one material.
 
 enum { DECK, STEEL, WALL, BASE, DARK, ACCENT, METAL, RUBBER, PALE }       ## materials, the shader knows them by these numbers
-const TIP := -1.30; const TAIL := 1.05; const SOLE := 0.018; const TOP := 0.048   ## ends, base and topsheet under the foot
-## The look: every line is a uniform of the shader, and a pair of skis in Gear.ITEMS only names what it wants to be different.
+enum { CUTS, SPEARS, CONTOURS, BLOCKS, STRIPES, SUN }                     ## graphics, the same
+const SOLE := 0.018; const TOP := 0.048                                   ## base and topsheet under the foot
+## The outline. A style in Gear.ITEMS only names what it wants to be different.
+const FORM := {
+	"tip": -1.30, "nose": -1.03, "heel": 0.97, "tail": 1.05,   ## where the ends are, and where their rounding begins
+	"wide": Vector3(0.1235, 0.0815, 0.108),                    ## half width at the nose, the waist and the heel
+	"round": Vector4(2.3, 0.54, 3.4, 0.42),                    ## the curve of both ends
+	"camber": 0.012,                                           ## how far the middle is off the snow
+	"rise": Vector3(-0.80, 0.158, 2.4),                        ## the tip lifts: from where, how high, how suddenly
+	"kick": Vector3(0.80, 0.030, 2.0),                         ## the same for the tail
+	"ridge": 0.0055,                                           ## raised middle
+	"fork": 0.0,                                               ## how deep the tail is cut in
+}
+## The look: every line is a uniform of the shader. Styles and paints both set some of these.
 const LOOK := {
-	"tint": Color(1.0, 0.33, 0.05),        ## tip, tail and the small parts of the binding
-	"deck": Color(0.045, 0.050, 0.060),    ## the topsheet between them
+	"tint": Color(1.0, 0.33, 0.05),        ## the main colour, also on the small parts of the binding
+	"deck": Color(0.045, 0.050, 0.060),    ## the rest of the topsheet
 	"line": Color(0.90, 0.92, 0.95),       ## the thin lines
 	"base": Color(0.020, 0.022, 0.026),    ## what the snow sees
 	"trim": Color(0.46, 0.48, 0.51),       ## the light parts of the binding
-	"cut": Vector2(-0.64, 0.38),           ## where the tip colour ends and the tail colour begins
+	"graphic": CUTS,
+	"cut": Vector2(-0.64, 0.38),           ## CUTS: where the tip colour ends and the tail colour begins
 	"slant": 0.9,                          ## how slanted those cuts are, 0 is straight across
 	"echo": 3.0,                           ## how many thin lines follow each cut
 	"wood": 0.0,                           ## the middle: 0 carbon, 1 stained wood
 	"dust": 0.5,                           ## how much snow lies on it
 }
 static var _made := {}
-var mat := ShaderMaterial.new(); var tail := Node3D.new(); var model := MeshInstance3D.new()
+var side := 1.0                            ## -1 the left ski, 1 the right one, 0 a snowboard
+var mat := ShaderMaterial.new(); var tail := Node3D.new(); var nose := Node3D.new(); var model := MeshInstance3D.new(); var half := 0.08
 
-## side: -1 the left ski, 1 the right one. They mirror each other
-static func make(side: float) -> Ski:
-	var s := Ski.new(); if not _made.has(side): _made[side] = _build(side)
-	s.mat.shader = preload("res://shaders/ski.gdshader"); s.mat.set_shader_parameter("worn", preload("res://assets/tex/ski.jpg")); s.model.mesh = _made[side]; s.model.material_override = s.mat; s.model.custom_aabb = AABB(Vector3(-0.2, -0.3, TIP - 0.1), Vector3(0.4, 1.0, TAIL - TIP + 0.2)); s.add_child(s.model)
-	s.tail.position = Vector3(0, 0.05, 1.0); s.add_child(s.tail); s.wear({}); return s
-func wear(item: Dictionary) -> void:
-	for k in LOOK: mat.set_shader_parameter(k, item.get(k, LOOK[k]))
+static func make(side_: float) -> Ski:
+	var s := Ski.new(); s.side = side_; s.mat.shader = preload("res://shaders/ski.gdshader"); s.mat.set_shader_parameter("worn", preload("res://assets/tex/ski.jpg")); s.mat.set_shader_parameter("board", 1.0 if side_ == 0.0 else 0.0)
+	s.model.material_override = s.mat; s.add_child(s.model); s.add_child(s.tail); s.add_child(s.nose); return s
+## style: the outline and the graphic. paint: the colours
+func wear(style: Dictionary, paint := {}) -> void:
+	for k in LOOK: mat.set_shader_parameter(k, paint.get(k, style.get(k, LOOK[k])))
+	var f := FORM.merged(style.get("form", {}), true); var key := "%d %s" % [side, f]
+	if not _made.has(key): _made[key] = _build(side, f)
+	model.mesh = _made[key]; model.custom_aabb = AABB(Vector3(-0.35, -0.4, f.tip - 0.1), Vector3(0.7, 1.1, f.tail - f.tip + 0.2)); half = f.wide.y
+	mat.set_shader_parameter("ends", Vector2(f.tip, f.tail)); tail.position = Vector3(0, 0.05, f.tail - 0.05); nose.position = Vector3(0, 0.05, f.tip + 0.15)
 
-# ---- the ski itself
-static func _half(z: float) -> float:     # half width: wide shovel, narrow waist, medium tail
-	if z < -1.03: return 0.1235 * pow(maxf(0.0, 1.0 - pow((-1.03 - z) / 0.27, 2.3)), 0.54)
-	if z > 0.97: return 0.108 * pow(maxf(0.0, 1.0 - pow((z - 0.97) / 0.08, 3.4)), 0.42)
-	var u := (0.05 - z) / 1.08 if z < 0.05 else (z - 0.05) / 0.92; return 0.0815 + (0.042 if z < 0.05 else 0.0265) * u * u * (1.4 - 0.4 * u * u * u * u)
-static func _under(z: float) -> float:    # the base: a little camber, a long rocker into the tip, a tail that just lifts
-	return SOLE - 0.012 * minf(1.0, z * z / 0.81) + 0.158 * pow(maxf(0.0, (-0.80 - z) / 0.50), 2.4) + 0.030 * pow(maxf(0.0, (z - 0.80) / 0.25), 2.0)
-static func _thick(z: float) -> float: return lerpf(TOP - SOLE, 0.0125, smoothstep(0.28, 1.22 if z < 0.0 else 1.0, absf(z)))
-static func _spine(z: float) -> float: return 0.0055 * smoothstep(0.46, 0.60, absf(z)) * (1.0 - smoothstep(0.84, 1.18, -z)) * (1.0 - smoothstep(0.62, 0.94, z))   # raised middle
+# ---- what it is made of. f: a whole FORM
+static func _half(f: Dictionary, z: float) -> float:
+	var w: Vector3 = f.wide; var r: Vector4 = f.round
+	if z < f.nose: return w.x * pow(maxf(0.0, 1.0 - pow((f.nose - z) / (f.nose - f.tip), r.x)), r.y)
+	if z > f.heel: return w.z * pow(maxf(0.0, 1.0 - pow((z - f.heel) / (f.tail - f.heel), r.z)), r.w)
+	var u: float = (0.05 - z) / (0.05 - f.nose) if z < 0.05 else (z - 0.05) / (f.heel - 0.05); return w.y + ((w.x if z < 0.05 else w.z) - w.y) * u * u * (1.4 - 0.4 * u * u * u * u)
+static func _under(f: Dictionary, z: float) -> float:
+	var a: Vector3 = f.rise; var b: Vector3 = f.kick
+	return SOLE - f.camber * minf(1.0, z * z / 0.81) + a.y * pow(maxf(0.0, (a.x - z) / (a.x - f.tip)), a.z) + b.y * pow(maxf(0.0, (z - b.x) / (f.tail - b.x)), b.z)
+static func _thick(f: Dictionary, z: float) -> float: return lerpf(TOP - SOLE, 0.0125, smoothstep(0.28, -0.938 * f.tip if z < 0.0 else 0.952 * f.tail, absf(z)))
+static func _spine(f: Dictionary, z: float) -> float: return f.ridge * smoothstep(0.46, 0.60, absf(z)) * (1.0 - smoothstep(0.84, 1.18, -z)) * (1.0 - smoothstep(0.62, 0.94, z))
 
-static func _body(s: Shape) -> void:
+static func _body(s: Shape, f: Dictionary) -> void:
 	var zs := PackedFloat32Array()
-	for i in 13: var a := i / 13.0; zs.append(-1.03 - 0.27 * (1.0 - a * a))
-	for i in 28: zs.append(lerpf(-1.03, 0.97, i / 27.0))
-	for i in 9: var a := (i + 1) / 9.0; zs.append(0.97 + 0.08 * (1.0 - (1.0 - a) * (1.0 - a)))
+	for i in 13: var a := i / 13.0; zs.append(lerpf(f.nose, f.tip, 1.0 - a * a))
+	for i in 28: zs.append(lerpf(f.nose, f.heel, i / 27.0))
+	for i in 11: var a := 1.0 - (i + 1) / 11.0; zs.append(lerpf(f.heel, f.tail, 1.0 - a * a))
 	var N := zs.size(); var rings := []; var wide := PackedFloat32Array()
 	for i in N:
-		var z := zs[i]; var w := _half(z); var i0 := maxi(0, i - 1); var i1 := mini(N - 1, i + 1); var d := Vector2(_half(zs[i1]) - _half(zs[i0]), zs[i1] - zs[i0]).normalized(); var out := Vector2(d.y, -d.x)
+		var z := zs[i]; var w := _half(f, z); var i0 := maxi(0, i - 1); var i1 := mini(N - 1, i + 1); var d := Vector2(_half(f, zs[i1]) - _half(f, zs[i0]), zs[i1] - zs[i0]).normalized(); var out := Vector2(d.y, -d.x)
 		if i == 0 or i == N - 1: out = Vector2(0, signf(z)); w = 0.0      # both sides meet
 		var at := func(in_: float, y: float, up: bool) -> Vector3:   # so far in from the rim, that high over the base (or over the topsheet)
-			var q := Vector2(maxf(0.0, w - out.x * in_), z - out.y * in_); return Vector3(q.x, _under(q.y) + (_thick(q.y) if up else 0.0) + y, q.y)
-		var rim: Vector3 = at.call(0.011, 0.0, true); var low: Vector3 = at.call(0.009, 0.0, false)
-		var h := _thick(z) - 0.0108         # sidewall, with one sheet of metal in it
+			var q := Vector2(maxf(0.0, w - out.x * in_), z - out.y * in_); return Vector3(q.x, _under(f, q.y) + (_thick(f, q.y) if up else 0.0) + y, q.y)
+		var rim: Vector3 = at.call(0.011, 0.0, true); var low: Vector3 = at.call(0.009, 0.0, false); var mid := _spine(f, z)
+		var h := _thick(f, z) - 0.0108         # sidewall, with one sheet of metal in it
 		var r := PackedVector3Array([Vector3(0, low.y, low.z), low, at.call(0.0, 0.0, false), at.call(0.0, 0.0042, false), at.call(0.0014, 0.0046, false), at.call(0.0026, h * 0.56 + 0.0046, false), at.call(0.0028, h * 0.68 + 0.0046, false), at.call(0.0038, -0.0062, true), rim,
-			Vector3(minf(rim.x, w * 0.60), rim.y, rim.z), Vector3(minf(rim.x, w * 0.46), rim.y + _spine(z), rim.z), Vector3(0, rim.y + _spine(z) * 1.1, rim.z)])
+			Vector3(minf(rim.x, w * 0.60), rim.y, rim.z), Vector3(minf(rim.x, w * 0.46), rim.y + mid, rim.z), Vector3(0, rim.y + mid * 1.1, rim.z)])
+		if f.fork > 0.0:      # the middle of the tail pulled forward
+			var deep: float = f.fork * smoothstep(f.tail - f.fork * 2.2, f.tail, z)
+			for k in r.size(): r[k].z -= deep * maxf(0.0, 1.0 - r[k].x / f.wide.z)
 		for k in range(10, 0, -1): r.append(r[k] * Vector3(-1, 1, 1))
 		rings.append(r); wide.append(w)
 	s.skin(rings, PackedInt32Array([BASE, STEEL, STEEL, WALL, WALL, STEEL, WALL, DECK, DECK, DECK, DECK, DECK, DECK, DECK, DECK, WALL, STEEL, WALL, WALL, STEEL, STEEL, BASE]), false, wide)
@@ -119,5 +141,8 @@ static func _plate(s: Shape) -> void:      # what is left open between the two: 
 		for z in [-0.071, 0.029]: s.disc(_at(0.033, 0.0120, z), 0.0055, 0.0025, METAL, 10, 0.001, DARK)
 		s.side *= e
 
-static func _build(side: float) -> ArrayMesh:
-	var s := Shape.new(); s.side = side; _body(s); s.shade = Vector2(TOP - 0.01, TOP + 0.075); _toe(s); _plate(s); _heel(s); return s.mesh()
+static func _build(side_: float, f: Dictionary) -> ArrayMesh:
+	var s := Shape.new(); s.side = side_ if side_ != 0.0 else 1.0; _body(s, f); s.shade = Vector2(TOP - 0.01, TOP + 0.075)
+	if side_ == 0.0: Board.bindings(s)
+	else: _toe(s); _plate(s); _heel(s)
+	return s.mesh()

@@ -20,7 +20,8 @@ func items() -> Array: return find_children("*", "Item", true, false).filter(fun
 func _pick() -> void:                 # back on the line you left from
 	if not is_inside_tree(): return
 	var all := items(); if all.is_empty(): return
-	all[clampi(args.get("line", 0), 0, all.size() - 1)].grab_focus()
+	var n := clampi(args.get("line", 0), 0, all.size() - 1); while n < all.size() - 1 and not all[n].visible: n += 1
+	all[n].grab_focus()
 	for k in all.size(): all[k].focus_entered.connect(func(): args.line = k; app.tick())
 func _process(dt: float) -> void:
 	t += dt; var e := 1.0 - pow(1.0 - minf(1.0, t / 0.22), 3.0); modulate.a = e; position.x = -14.0 * (1.0 - e); queue_redraw()

@@ -21,7 +21,7 @@ var duck := 0.0   ## the song steps back for a moment when you slam
 var music := AudioStreamPlayer.new(); var sfx := {}; var carve := AudioStreamPlayer.new(); var wind := AudioStreamPlayer.new()
 var level: Level; var tune: AudioStream; var result := {}; var began := 0.0      ## set level before adding this to the tree
 var pace := 0.0; var rush := 0.0      ## pace: the speed you are used to by now. rush: how much faster (or slower, below 0) it just got
-var near := false; var nearness := 0.0                                        ## camera close to the rider, for the customize page
+var near := false; var nearness := 0.0; var near_ride := false; var rideness := 0.0                                        ## camera close to the rider, for the customize page. near_ride: at what it rides
 ## load, title (standing at the top), play, dead, pause, win, edit (standing still anywhere on the course)
 var mode := "load":
 	set(m): var same := m == mode; mode = m; hud.show_mode(m); if not same: turned.emit(m)
@@ -282,7 +282,7 @@ func _place(dt: float) -> void:
 	var show := freeze <= 0.0; skier.animate(dt if show else dt * 0.05, st, steer, hard, -rel, song / track.spb, drift / SkiSim.TURN_HARD, bump)
 	ghost_t -= dt
 	if mode == "play" and (sim.slam or sim.diving) and ghost_t <= 0.0: fx.ghost(0.20); ghost_t = 0.035
-	skier.mat.set_shader_parameter("fill", lerpf(0.14, 0.34, maxf(world.sky_now.get("night", 0.0), track.weight(Track.CAVE, s))))
+	skier.mat.set_shader_parameter("fill", lerpf(0.14, 0.34, maxf(world.sky_now.get("night", 0.0), track.weight(Track.CAVE, s))) + 0.30 * nearness)      # a lamp of its own on the customize page, so that colors look like themselves
 	skier.visible = not sim.ghost() or mode != "play" or fposmod(song * 9.0, 1.0) < 0.72
 	# shadow marker, snow, tracks
 	var hgt := p.y - track.surface(s, p.x); shadow.visible = not track.in_gap(s); var ss := clampf(1.25 - hgt * 0.05, 0.6, 1.25)
@@ -292,22 +292,22 @@ func _place(dt: float) -> void:
 	var carving := sim.grounded and mode == "play"; var c := skier.turn; var eff := clampf(absf(c), 0.0, 1.0); var on := carving and skier.air < 0.5; var at := skier.edge_point()
 	var powder := 1.0 - 0.75 * track.weight(Track.CAVE, s); var load_ := clampf((eff - 0.10) * 1.35, 0.0, 1.0) * lerpf(0.86, 1.0, skier.pressed) * lerpf(0.55, 1.0, powder)   # hard ice in the cave gives little
 	snow.rider = p + skier.basis.y.normalized() * 0.58   # kept clear of snow
-	if show: snow.wind = Weather.BLOW * (1.0 + float(world.sky_now.get("wind", 0.0)) * 15.0) * 0.5 * powder; snow.carve(dt, at + skier.basis.orthonormalized() * Vector3(0, 0.02, 0.35), -signf(c), load_ if on else 0.0, Vector3(sim.vx, gr * sim.speed, -sim.speed)); snow.tick(dt)
+	if show: snow.wind = Weather.BLOW * (1.0 + float(world.sky_now.get("wind", 0.0)) * 15.0) * 0.5 * powder; snow.carve(dt, at + skier.basis.orthonormalized() * Vector3(0, 0.02, 0.35), -signf(c), load_ if on else 0.0, Vector3(sim.vx, gr * sim.speed, -sim.speed), skier.edge_line()); snow.tick(dt)
 	eff *= 1.6 if hard else 0.8
 	scrape_t -= dt
 	if scrape_t > 0.0 and randf() < dt * 24.0: fx.debris(p + Vector3(sim.scraping * 0.5, 0.6, 0), 2, 4.0); _shake(0.10)
 	var lin := func(x: float) -> float: return linear_to_db(maxf(0.0001, x))
 	carve.volume_db = lin.call((0.05 + eff * 0.30 + (0.5 if scrape_t > 0.0 else 0.0)) if carving else 0.0); carve.pitch_scale = 0.9 + eff * 0.3; wind.pitch_scale = clampf(0.55 + sim.speed * 0.011 + rush * 0.25, 0.5, 1.6); wind.volume_db = lin.call(clampf(sim.speed / 42.0, 0, 1.3) * (0.10 if sim.grounded else 0.22) * (1.0 + maxf(0.0, rush) * 1.8)) if mode == "play" else -60.0
-	if mode == "play" and show: snow.press(s, skier.skis[0].global_position.x, skier.skis[1].global_position.x, c, on and hgt < 0.12)
+	if mode == "play" and show: var pr := skier.prints(); snow.press(s, pr.x, pr.y, c, on and hgt < 0.12, pr.z)
 
-func _title_cam() -> Array:   # behind them, looking down the whole valley. On the customize page it comes round to the side
-	var p := skier.position; var k := smoothstep(0.0, 1.0, nearness); var a := lerpf(sin(hud.t * 0.16) * 0.10 - 0.30, -0.95 + sin(hud.t * 0.4) * 0.16, k); var r := lerpf(8.6, 5.6, k); var side := Vector3(cos(a), 0, -sin(a))
-	return [p + Vector3(sin(a) * r, lerpf(1.55, 1.25, k), cos(a) * r), (p + Vector3(-1.9, 1.95, -6.0)).lerp(p + Vector3(0, 0.75, 0) - side * 0.95, k)]
+func _title_cam() -> Array:   # behind them, looking down the whole valley. On the customize page it comes round to the side, or looks down on the skis
+	var p := skier.position; var k := smoothstep(0.0, 1.0, nearness); var q := k * smoothstep(0.0, 1.0, rideness); var a := lerpf(lerpf(sin(hud.t * 0.16) * 0.10 - 0.30, -0.95 + sin(hud.t * 0.4) * 0.16, k), -0.80 + sin(hud.t * 0.4) * 0.30, q); var r := lerpf(lerpf(8.6, 5.6, k), 3.7, q); var side := Vector3(cos(a), 0, -sin(a))
+	return [p + Vector3(sin(a) * r, lerpf(lerpf(1.55, 1.25, k), 3.1, q), cos(a) * r), (p + Vector3(-1.9, 1.95, -6.0)).lerp(p + Vector3(0, lerpf(0.75, 0.15, q), 0) - side * lerpf(1.5, 0.95, q), k)]
 
 func _camera(dt: float) -> void:
 	var p := skier.position; var s := -p.z; var want: Vector3; var look: Vector3; var back := 5.4 + (rush * 0.8 if mode == "play" else 0.0)      # speeding up pulls you away from the camera, braking lets it catch up
 	if mode == "title" or mode == "win":
-		nearness = move_toward(nearness, 1.0 if near else 0.0, dt * 1.6); var c := _title_cam(); want = c[0]; look = c[1]
+		nearness = move_toward(nearness, 1.0 if near else 0.0, dt * 1.6); rideness = move_toward(rideness, 1.0 if near and near_ride else 0.0, dt * 2.4); var c := _title_cam(); want = c[0]; look = c[1]
 		if mode == "win": var a := 0.6 + end_t * 0.25; want = p + Vector3(sin(a) * 5.2, 1.9, -cos(a) * 5.2); look = p + Vector3(0, 1.5, 0) + Vector3(cos(a), 0, sin(a)) * 1.35
 		var f := 1.0 - exp(-4.0 * dt); cam_pos = cam_pos.lerp(want, f if mode == "win" else 1.0); cam_look = cam_look.lerp(look, f if mode == "win" else 1.0); cam_roll = lerpf(cam_roll, 0.0, f)
 	else:

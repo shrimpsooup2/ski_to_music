@@ -1,7 +1,7 @@
 class_name Skier
 extends Node3D
-## A bean floating above a pair of skis. The shape is as plain as it gets, so all the life is in the motion:
-## every channel is a stiff underdamped spring, the body bends and squashes, the skis edge, split and carve.
+## A bean floating above a pair of skis, or another plain shape, or a snowboard. The shape is as plain as it gets, so all the life is in the motion:
+## every channel is a stiff underdamped spring, the body bends and squashes, the skis edge, split and carve. What it wears never changes how it rides.
 
 enum { BENDX, BENDZ, HIP, LEAN, PITCH, SPREAD, SKIYAW, SKIPITCH, SPLIT, WEDGE, EDGE, SQUASH, LIFT, FLEX, COUNT }
 const REST := [0.0, -0.16, 0.0, 0.0, -0.10, 0.23, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0]
@@ -10,7 +10,7 @@ const FIRM := [BENDX, HIP, LEAN, SKIYAW, EDGE, SPREAD]   ## these follow the tur
 const FLOAT := 0.20      ## the bean hovers this far above the snow (in its own metres), clear of the skis: nothing connects them
 
 var p := PackedFloat32Array(); var v := PackedFloat32Array(); var goal := PackedFloat32Array()
-var lean := Node3D.new(); var flip := Node3D.new(); var rig := Node3D.new(); var body := MeshInstance3D.new(); var skis: Array[Node3D] = []; var tips: Array[Node3D] = []
+var lean := Node3D.new(); var flip := Node3D.new(); var rig := Node3D.new(); var body := MeshInstance3D.new(); var skis: Array[Ski] = []; var board: Ski; var boarding := false; var figure := {}; var tips: Array[Node3D] = []
 var mat: ShaderMaterial; var spin := Vector3.ZERO; var trick := {}; var flash := 0.0; var clock := 0.0
 var turn := 0.0          ## how deep in a turn, -1 left .. 1 right. Everything about riding follows from this
 var turn_v := 0.0; var keys := 0.0; var pressed := 0.0; var air := 0.0; var ski_mat: Array[ShaderMaterial] = []; var lit := -1.0
@@ -19,18 +19,22 @@ var sway := Vector2.ZERO; var sway_v := Vector2.ZERO; var curl := Vector2.ZERO; 
 
 func _ready() -> void:
 	add_child(lean); lean.add_child(flip); flip.add_child(rig); flip.position.y = 0.56; rig.position.y = -0.56
-	var cap := CapsuleMesh.new(); cap.radius = 0.29; cap.height = 0.98; cap.radial_segments = 48; cap.rings = 24
-	var st := SurfaceTool.new(); st.append_from(cap, 0, Transform3D(Basis.IDENTITY, Vector3(0, 0.49, 0)))   # origin at the feet so it bends from there
-	mat = ShaderMaterial.new(); mat.shader = preload("res://shaders/bean.gdshader"); body.mesh = st.commit(); body.material_override = mat; body.custom_aabb = AABB(Vector3(-1.5, -0.5, -1.5), Vector3(3, 3.5, 3)); body.position.y = FLOAT; rig.add_child(body)
-	for e in 2: var s := Ski.make(-1.0 if e == 0 else 1.0); rig.add_child(s); skis.append(s); ski_mat.append(s.mat); tips.append(s.tail)
+	mat = ShaderMaterial.new(); mat.shader = preload("res://shaders/bean.gdshader"); body.material_override = mat; body.custom_aabb = AABB(Vector3(-1.5, -0.5, -1.5), Vector3(3, 3.5, 3)); body.position.y = FLOAT; rig.add_child(body)
+	for e: float in [-1.0, 1.0, 0.0]: var s := Ski.make(e); rig.add_child(s); skis.append(s)
+	board = skis.pop_back()
 	p.resize(COUNT); v.resize(COUNT); goal.resize(COUNT)
 	for i in COUNT: p[i] = REST[i]; goal[i] = REST[i]
 
 func kick(ch: int, vel: float) -> void: v[ch] += vel
 ## o: what Gear.outfit() says, slot -> item. Each slot is put on here and nowhere else.
 func wear(o: Dictionary) -> void:
-	mat.set_shader_parameter("color", o.body.color)
-	for s: Ski in skis: s.wear(o.skis)
+	figure = Figure.make(o.shape.id); body.mesh = figure.mesh; mat.set_shader_parameter("height", figure.height); mat.set_shader_parameter("color", o.body.color)
+	boarding = o.ride.id == "board"; var on: Array[Ski] = skis.duplicate(); if boarding: on.assign([board])
+	var paint: Dictionary = o.paint if o.paint.has("tint") else o.paint.merged({"tint": o.body.color})
+	ski_mat.clear(); lit = -1.0; board.visible = boarding
+	for s in skis: s.visible = not boarding
+	for s in on: s.wear(o[o.ride.id], paint); ski_mat.append(s.mat)
+	tips.assign([board.tail, board.nose] if boarding else [skis[0].tail, skis[1].tail])
 ## a shove in m/s, x sideways, y up, z backwards
 func knock(d: Vector3) -> void: sway_v += Vector2(d.x, d.z) * 0.55; curl_v -= Vector2(d.x, d.z) * 0.9; v[SQUASH] += d.y * 0.6; ripple = maxf(ripple * exp(-ripple_t * 5.0), clampf(d.length() * 0.012, 0.0, 0.09)); ripple_t = 0.0
 func hop() -> void: ripple = 0.08; ripple_t = 0.0; sway_v += Vector2(turn * 0.8, 1.9); curl_v.y -= 1.6; p[SQUASH] = 0.62; v[SQUASH] = 21.0; p[LIFT] = 0.0
@@ -88,17 +92,26 @@ func animate(dt: float, st: String, steer: float, hard: bool, fall: float, beat:
 	# in the air skis and body tip over together. On snow the skis stay down and roll onto their edges, and only the body leans
 	air = move_toward(air, 0.0 if st in ["ride", "title", "win"] else 1.0, dt * (14.0 if riding else 10.0))
 	lean.rotation = Vector3(0, 0, p[LEAN] * air); flip.basis = Basis(Vector3.UP, spin.y) * Basis(Vector3.RIGHT, spin.x + p[PITCH] * air) * Basis(Vector3.BACK, spin.z)
-	body.basis = Basis(Vector3.BACK, p[LEAN] * (1.0 - air)) * Basis(Vector3.RIGHT, p[PITCH] * (1.0 - air)); body.position = Vector3(p[HIP], FLOAT + p[LIFT] + 0.29 * (1.0 - body.basis.y.y), 0.0)   # its round underside stays that high, however far it leans
+	body.basis = Basis(Vector3.BACK, p[LEAN] * (1.0 - air)) * Basis(Vector3.RIGHT, p[PITCH] * (1.0 - air)); body.position = Vector3(p[HIP], FLOAT + figure.up + (0.05 if boarding and figure.foot > 0.0 else 0.0) + p[LIFT] + figure.round * (1.0 - body.basis.y.y) + figure.foot * 0.7 * sqrt(maxf(0.0, 1.0 - body.basis.y.y * body.basis.y.y)), 0.0)   # its underside stays that high, however far it leans
 	mat.set_shader_parameter("bend", Vector2(p[BENDX], p[BENDZ]) + sway); mat.set_shader_parameter("curl", curl); mat.set_shader_parameter("ripple", Vector2(ripple * exp(-ripple_t * 5.0), ripple_t)); mat.set_shader_parameter("squash", clampf(p[SQUASH], 0.35, 1.7))
-	for e in 2:
+	if boarding:
+		var edge := p[EDGE] * 0.86; var rough := (0.005 + 0.010 * deep) if riding else 0.0; var ph := clock * 71.0
+		var on := Vector3(c * 0.03, absf(sin(edge)) * board.half + rough * absf(sin(ph) + sin(ph * 0.61)), 0.0); var on_b := Basis(Vector3.UP, p[SKIYAW] * 1.3) * Basis(Vector3.RIGHT, rough * 1.4 * sin(ph * 0.83 + 1.0)) * Basis(Vector3.BACK, edge)
+		var off_b := Basis(Vector3.UP, p[SKIYAW] - c * 0.45 - p[SPLIT] * 0.9) * Basis(Vector3.RIGHT, p[SKIPITCH]) * Basis(Vector3.BACK, p[EDGE])      # swung round a little in the air
+		board.position = on.lerp(Vector3.ZERO, air); board.basis = Basis(on_b.get_rotation_quaternion().slerp(off_b.get_rotation_quaternion(), air)); board.mat.set_shader_parameter("flex", p[FLEX] * 0.8)
+	else: for e in 2:
 		var sg := -1.0 if e == 0 else 1.0; var out := -sg * c   # + for the ski on the outside of the turn, which carries the weight
 		var edge := p[EDGE] * (1.0 if out > 0.0 else 0.82); var rough := (0.006 + 0.012 * deep) if riding else 0.0; var ph := clock * 71.0 + e * 2.1
 		var on := Vector3(sg * p[SPREAD] - c * (0.13 if out > 0.0 else 0.10), absf(sin(edge)) * 0.085 + rough * absf(sin(ph) + sin(ph * 0.61)), out * 0.17)
 		var on_b := Basis(Vector3.UP, p[SKIYAW]) * Basis(Vector3.RIGHT, rough * 0.9 * sin(ph * 0.83 + 1.0)) * Basis(Vector3.BACK, edge)
 		var off := Vector3(sg * p[SPREAD], 0.0, -sg * p[SPLIT] * 0.5); var off_b := Basis(Vector3.UP, p[SKIYAW] + sg * p[WEDGE] * 0.6) * Basis(Vector3.RIGHT, p[SKIPITCH] + sg * p[SPLIT] * 0.5) * Basis(Vector3.BACK, p[EDGE])
-		skis[e].position = on.lerp(off, air); skis[e].basis = Basis(on_b.get_rotation_quaternion().slerp(off_b.get_rotation_quaternion(), air)); ski_mat[e].set_shader_parameter("flex", p[FLEX] * (1.0 if out > -0.2 or not riding else 0.5))
+		skis[e].position = on.lerp(off, air); skis[e].basis = Basis(on_b.get_rotation_quaternion().slerp(off_b.get_rotation_quaternion(), air)); skis[e].mat.set_shader_parameter("flex", p[FLEX] * (1.0 if out > -0.2 or not riding else 0.5))
 	var f: Variant = mat.get_shader_parameter("fill")      # the skis glow as much as the bean does
 	if f != null and f != lit: lit = f; for sm in ski_mat: sm.set_shader_parameter("fill", f)
 	flash = maxf(0.0, flash - dt * 10.0); mat.set_shader_parameter("flash_amt", flash)
 ## where the working ski throws snow from
-func edge_point() -> Vector3: return skis[0 if turn > 0.0 else 1].global_position
+func edge_point() -> Vector3: return board.global_transform * Vector3(-signf(turn) * board.half * 0.9, 0, 0) if boarding else skis[0 if turn > 0.0 else 1].global_position
+## which way that edge runs. Two skis throw their snow together, as if they pointed straight ahead
+func edge_line() -> Vector3: var d := board.global_basis.z if boarding else Vector3.BACK; d.y = 0.0; return d.normalized()
+## the tracks it leaves: x of the left and the right one, and how wide the one track of a board is (0: two skis)
+func prints() -> Vector3: return Vector3(board.global_position.x, board.global_position.x, board.half * scale.x) if boarding else Vector3(skis[0].global_position.x, skis[1].global_position.x, 0.0)

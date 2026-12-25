@@ -38,7 +38,8 @@ func beam(from: Vector3, to: Vector3, width: float, life: float) -> void:
 	var y := from - to; var x := y.cross(cam.global_position - to).normalized(); if y.length() < 0.3: return
 	_add(quad, _mat("beam"), Transform3D(Basis(x * width, y, x.cross(y).normalized()), (from + to) * 0.5), life, 0.92)
 func ghost(life := 0.22) -> void:
-	var m := _mat("ghost"); m.set_shader_parameter("bend", skier.mat.get_shader_parameter("bend")); m.set_shader_parameter("squash", skier.mat.get_shader_parameter("squash")); _add(skier.body.mesh, m, skier.body.global_transform, life, 0.80)
+	var m := _mat("ghost"); for k in ["bend", "squash", "height"]: m.set_shader_parameter(k, skier.mat.get_shader_parameter(k))
+	_add(skier.body.mesh, m, skier.body.global_transform, life, 0.80)
 func debris(at: Vector3, n: int, power: float) -> void:
 	for i in n:
 		if bits.size() >= 54: bits.pop_front()

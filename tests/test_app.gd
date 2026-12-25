@@ -27,7 +27,7 @@ func choose(title: String) -> void:
 
 func _run() -> void:
 	await process_frame; Library.root = ROOT; if DirAccess.dir_exists_absolute(ROOT): wipe(ROOT)
-	_levels(); await _online()
+	_levels(); await _online(); _gear()
 	Profile.data = Profile.FRESH.duplicate(true); Profile.save(); await _menus()
 	wipe(ROOT); print("PASS" if bad == 0 else "FAILED %d" % bad); quit(bad)
 
@@ -59,10 +59,37 @@ func _online() -> void:
 	var a := await Online.fetch(l.id()); ok("downloads, checks and keeps it", a.ok and Library.find("online/" + l.id()) != null)
 	var evil: Dictionary = l.data.duplicate(true); evil.id = "evil"; evil.music = "res://main.tscn"; Online.host.shelf.evil = evil; ok("keeps a bad one out", not (await Online.fetch("evil")).ok and Library.list(Level.ONLINE).size() == 1)
 
+func _gear() -> void:
+	Profile.data = Profile.FRESH.duplicate(true); var o := Gear.outfit(); ok("everybody starts as the orange bean on skis", o.shape.id == "bean" and o.body.id == "orange" and o.ride.id == "skis")
+	for s in Gear.SLOTS:
+		var ids: Array = Gear.ITEMS[s].map(func(q): return q.id); var names: Array = Gear.ITEMS[s].map(func(q): return q.name); var twice := func(l: Array) -> bool: return range(l.size()).any(func(i): return l.find(l[i]) != i)
+		ok("%d in %s, no two alike" % [ids.size(), s], not twice.call(ids) and not twice.call(names) and names.all(func(n): return n == n.to_lower()))
+	for q in Gear.ITEMS.shape: var f := Figure.make(q.id); var a: AABB = f.mesh.get_aabb(); ok("%s stands on the ground and is as tall as it says" % q.id, absf(a.position.y) < 0.005 and absf(a.end.y - f.height) < 0.012 and a.size.x < 1.0 and a.end.y < 1.1)
+	var k := Skier.new(); root.add_child(k); var bad_ := []
+	for ride in ["skis", "board"]: for q in Gear.ITEMS[ride]:
+		for u in q: if u not in ["id", "name", "form"] and not Ski.LOOK.has(u): bad_.append(u)
+		for u in q.get("form", {}): if not Ski.FORM.has(u) or typeof(q.form[u]) != typeof(Ski.FORM[u]): bad_.append(u)
+		Profile.data.wear = {"ride": ride, ride: q.id, "shape": Gear.ITEMS.shape.pick_random().id, "body": "blue"}; k.wear(Gear.outfit()); var one: Ski = k.board if ride == "board" else k.skis[0]; var a: AABB = one.model.mesh.get_aabb()
+		ok("%s %s has a sound size" % [ride, q.id], a.size.z > 1.8 and a.size.z < 2.7 and a.size.x < 0.55 and a.position.y > -0.01 and a.end.y < 0.32); ok("and only that is on", k.board.visible == (ride == "board") and k.skis[0].visible == (ride == "skis") and k.ski_mat.size() == (1 if ride == "board" else 2) and one.mat.get_shader_parameter("tint") == Gear.worn("body").color)
+		for st in ["ride", "air", "glide", "dive", "slam", "slamside", "title", "win", "dead"]: for i in 12: k.animate(0.016, st, 1.0, true, 3.0, i * 0.1, 0.8, 5.0)
+		var at := k.edge_point(); ok("and rides", at.is_finite() and k.prints().is_finite() and k.tip(0).is_finite() and k.tip(1).is_finite() and k.edge_line().is_normalized() and absf(at.x) < 1.5)
+	for q in Gear.ITEMS.paint: for u in q: if u not in ["id", "name"] and not (Ski.LOOK.get(u) is Color): bad_.append(u)
+	ok("styles and paints only name what there is %s" % [bad_], bad_.is_empty()); k.free()
+	Profile.data.wear = {"shape": "gone", "ride": 7, "paint": null, "board": "../x"}; o = Gear.outfit(); ok("things that are gone fall back", o.shape.id == "bean" and o.ride.id == "skis" and o.paint.id == "matching" and Gear.shown("skis") and not Gear.shown("board"))
+
+func _customize() -> void:
+	var line := func(t: String) -> Item: return app.screen.items().filter(func(i): return i.title == t and i.visible)[0]
+	await choose("customize"); ok("customize opens", page() == "gear" and app.game.near); var row: Item = line.call("shape"); row.grab_focus(); await press(KEY_D); ok("d takes the next shape", Gear.worn("shape").id == "box" and row.value == "box" and app.game.skier.figure == Figure.make("box")); await press(KEY_A); await press(KEY_A); ok("a goes back and round", Gear.worn("shape").id == "snowman")
+	await press(KEY_S); await press(KEY_D); ok("s, d: another color, and matching skis", Gear.worn("body").id == "yellow" and app.game.skier.skis[0].mat.get_shader_parameter("tint") == Gear.worn("body").color and not app.game.near_ride)
+	await press(KEY_S); await press(KEY_D); ok("onto a snowboard", Gear.worn("ride").id == "board" and app.game.skier.boarding and app.game.near_ride); await press(KEY_S); await press(KEY_D); ok("the styles are those of boards now", root.gui_get_focus_owner() == line.call("style") and Gear.worn("board").id == "carve" and not Profile.data.wear.has("skis"))
+	(line.call("paint") as Item).picked.emit(3); ok("a click on a dot picks it", Gear.worn("paint").id == "gold"); await press(KEY_ESCAPE); ok("esc leaves", page() == "title" and not app.game.near and not app.game.near_ride)
+	Profile.read(); ok("and it is all remembered", Gear.worn("shape").id == "snowman" and Gear.worn("board").id == "carve" and Gear.worn("paint").id == "gold")
+
 func _menus() -> void:
 	app = load("res://main.tscn").instantiate(); root.add_child(app)
 	while app.screen == null: await process_frame
 	ok("opens on the title", page() == "title"); await process_frame
+	await _customize()
 	for p in ["customize", "settings", "online"]: await choose(p); ok("%s opens" % p, page() != "title"); await press(KEY_ESCAPE); ok("and esc goes back", page() == "title")
 	await choose("editor"); ok("the editor opens", page() == "editor" and app.game.mode == "edit"); await press(KEY_D); await press(KEY_D); ok("d moves along the song", is_equal_approx(app.game.sim.beat(), 2.0)); await press(KEY_SPACE)
 	ok("space rides from there", app.game.mode == "play" and app.home == "editor"); await press(KEY_ESCAPE); ok("esc pauses", page() == "pause"); await choose("back to the editor"); ok("and leads back to the same beat", page() == "editor" and is_equal_approx(app.game.sim.beat(), 2.0)); await press(KEY_ESCAPE)

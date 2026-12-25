@@ -11,8 +11,9 @@ var layer := CanvasLayer.new(); var movie := false; var busy := false; var _clic
 
 func _ready() -> void:
 	var o := {}
-	for a in OS.get_cmdline_user_args(): o[a.get_slice("=", 0)] = a.get_slice("=", 1)      # dev flags: -- level=main/shiawase from=60 to=70 bot
+	for a in OS.get_cmdline_user_args(): o[a.get_slice("=", 0)] = a.get_slice("=", 1)      # dev flags: -- level=main/shiawase from=60 to=70 bot wear=shape:box,ride:board
 	movie = movie or OS.has_feature("movie"); Profile.frozen = Profile.frozen or movie; Profile.read()
+	for q in o.get("wear", "").split(",", false): Profile.frozen = true; Profile.data.wear[q.get_slice(":", 0)] = q.get_slice(":", 1)
 	_sound(); _keys(); layer.layer = 4; add_child(layer); settle()
 	var l := Library.find(o.get("level", Profile.data.last)); if l == null: l = Library.find(START)
 	await open(l); game.use_bot = o.has("bot"); game.stop_beat = float(o.get("to", 1e9))

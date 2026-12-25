@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode diffuse_lambert_wrap, specular_schlick_ggx, shadows_disabled;   // never lost in the shade, so you can always see yourself
+render_mode diffuse_lambert_wrap, specular_schlick_ggx, shadows_disabled;   // never lost in the shade, so you can always see yourself. Any shape works: it bends from its feet, `height` is how tall it is
 uniform vec3 color : source_color = vec3(1.0, 0.33, 0.05);
 uniform vec2 bend = vec2(0.0);      // metres the top leans over (x sideways, y forwards/back)
 uniform vec2 curl = vec2(0.0);      // the middle swings one way while the head swings the other
@@ -16,5 +16,6 @@ void vertex() {
 void fragment() {
 	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	ALBEDO = mix(color, flash, flash_amt); ROUGHNESS = 0.38; SPECULAR = 0.5; CLEARCOAT = 0.35; CLEARCOAT_ROUGHNESS = 0.2;
-	EMISSION = color * fill + vec3(0.55, 0.68, 0.9) * f * 0.10 + flash * flash_amt * 2.2;
+	float dark = 1.0 - smoothstep(0.0, 0.10, dot(color, vec3(0.2, 0.7, 0.1)));      // black ones get a brighter rim, or they are only a hole at night
+	EMISSION = color * fill + vec3(0.55, 0.68, 0.9) * (f * mix(0.10, 0.45, dark) + 0.018 * dark) + flash * flash_amt * 2.2;
 }
