@@ -33,7 +33,7 @@ func _run() -> void:
 	Profile.data = Profile.FRESH.duplicate(true); Profile.data.last = "main/first_tracks"; Profile.save(); root.size = PHONE
 	app = load("res://main.tscn").instantiate(); root.add_child(app); t = Touch.it
 	while app.screen == null: await process_frame
-	await frames(); await _switching(); await _menus(); await _riding(); await _hints(); _speed(); await _thumbs()
+	await frames(); await _switching(); await _menus(); await _riding(); await _hints(); await _rails(); _speed(); await _thumbs()
 	app.queue_free(); await frames(3); ok("the window is as it was", is_equal_approx(root.content_scale_factor, 1.0) and Ui.M == Ui.MARGIN and Touch.it == null)
 	wipe(ROOT); print("PASS" if bad == 0 else "FAILED %d" % bad); quit(bad)
 
@@ -102,8 +102,25 @@ func _riding() -> void:
 	await ride(); g._die({"why": "rock", "b": 10.0}, Vector3.ZERO); await frames(); await tap(R); ok("no way past a crash too early", g.mode == "dead"); await wait(0.36); await tap(R); ok("then a tap goes on, and is not a jump", g.mode == "play" and g.sim.grounded)
 	var k := InputEventKey.new(); k.physical_keycode = KEY_A; k.pressed = true; send(k); await frames(3); ok("a key hides it all in the middle of a ride", not Touch.on and not t.paper.visible and g.mode == "play"); k = k.duplicate(); k.pressed = false; send(k); down(1, R); await frames(3); ok("a finger brings it back, and jumps at once", Touch.on and g.sim.jumped); up(1, R); await frames(); g.rest()
 
+## Rails in black snow: hold a side with the left thumb, tap with the right one. And a slam one beat after a jump, 0.375 s
+func _rails() -> void:
+	await app.open(Library.find("main/black_snow")); var g := app.game; app.trail = [{"name": "title", "args": {}}]; app._show(null); var s := g.sim
+	for way: float in [-1.0, 1.0]:
+		for i in 10: up(i, Vector2.ZERO, true)
+		g.start(134.0); await frames(); s.ghost_until = 1e9
+		while s.rail.is_empty() and s.beat() < 142.0: await process_frame
+		var on_it := not s.rail.is_empty(); var x0 := 0.0; down(0, L); drag(0, L + Vector2(24 * way, 0)); await wait(0.1); ok("on a rail the thumb steers nothing (%s at %.1f)" % ["on it" if on_it else "never on it", s.beat()], not s.rail.is_empty() and absf(s.x - g.track.rail_x(s.rail, s.s)) < 0.3)
+		x0 = s.x; down(1, R); up(1, R); await frames(3); ok("a side and a tap jump to that side", s.jumped and s.rail.is_empty() and s.slam == 0 and s.vx * way > 10.0); await wait(0.15); ok("and go there", (s.x - x0) * way > 1.0); up(0, L)
+	for two: bool in [true, false]:      # lifted and swiped, or all with one touch
+		for i in 10: up(i, Vector2.ZERO, true)
+		g.start(78.0); await frames(); s.ghost_until = 1e9; var b := s.beat(); down(1, R); if two: await wait(0.06); up(1, R)
+		while s.beat() < b + 0.85: await process_frame
+		if two: down(1, R)
+		await slide(1, R, R + Vector2(4, 50), 0.05); ok("a slam one beat after the jump (%.2f)" % (s.beat() - b), s.slam == 1 and s.beat() < b + 1.2); up(1, R)
+	g.rest()
+
 func _hints() -> void:
-	ok("hints have their own words", Touch.words("hold SPACE then W") == "SWIPE DOWN on the right" and Touch.words("A D") != "A D"); var left := []
+	ok("hints have their own words", Touch.words("hold SPACE then W") == "SWIPE DOWN on the right" and Touch.words("A D") != "A D" and Touch.words("SPACE + A D") == "DRAG and TAP"); var left := []
 	for l in Library.list(Level.MAIN): for q in l.data.tips:
 		var w := Touch.words(q[1]); for k in ["SPACE", "SHIFT", "A", "D", "W", "S"]: if k in w.split(" "): left.append(w)
 		if Ui.width(Ui.font(600), w.to_lower() + "  " + q[2], 19) + 62.0 > 600.0: left.append("too long: " + w)

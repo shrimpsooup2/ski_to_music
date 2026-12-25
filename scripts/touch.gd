@@ -34,10 +34,12 @@ func _exit_tree() -> void:
 	if it == self: it = null; on = false; Ui.M = Ui.MARGIN; get_window().content_scale_factor = 1.0
 
 # ------------------------------------------------------------------ what the game asks for
-## The moves since the last frame, each a single step with nothing else pressed. A tap must not slam sideways only because the left thumb is turning.
+## The moves since the last frame, each a single step with nothing else pressed. A tap must not slam sideways only because the left thumb is turning. Only a jump takes its side along, off a rail that decides where you go.
 static func play(sim: SkiSim, until: float) -> void:
 	if it == null: return
-	while it.moves.size() and sim.alive and sim.t + SkiSim.DT <= until: sim._prev = 0; sim.step(it.moves.pop_front())
+	while it.moves.size() and sim.alive and sim.t + SkiSim.DT <= until:
+		var k: int = it.moves.pop_front(); if k == SkiSim.SPACE and sim.grounded: k |= bits() & (SkiSim.L | SkiSim.R)
+		sim._prev = 0; sim.step(k)
 static func bits() -> int:
 	if it == null or it.fingers.is_empty(): return 0
 	var k := 0; var g := it.app.game; var air := g != null and g.sim != null and not g.sim.grounded
@@ -49,6 +51,7 @@ static func bits() -> int:
 static func words(keys: String) -> String:
 	if not on: return keys
 	var k := keys.split(" ")
+	if "SPACE" in k and "A" in k and "D" in k: return "DRAG and TAP"      # jump to a side
 	if "SPACE" in k: return "SWIPE DOWN on the right" if "W" in k else ("SWIPE UP on the right" if "S" in k else ("SWIPE LEFT" if "A" in k else ("SWIPE RIGHT" if "D" in k else "TAP on the right")))
 	if "SHIFT" in k: return "drag FURTHER OUT" if "A" in k or "D" in k else ("HOLD on the right" if "S" in k else "SWIPE DOWN on the right")
 	return "drag your LEFT THUMB" if "A" in k or "D" in k else keys
