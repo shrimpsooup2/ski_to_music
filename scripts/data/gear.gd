@@ -1,6 +1,7 @@
 class_name Gear
 ## Everything the rider can wear. A new look is one line here; a new kind of thing is a slot here plus the line in Skier.wear() that puts it on.
 ## "needs" is optional: the key of the level you have to finish first, for example "main/shiawase".
+## Skis may set anything that is in Ski.LOOK, what they leave out stays as it is there.
 
 const SLOTS := {"body": "colour", "skis": "skis"}       ## slot -> what the screen calls it
 const ITEMS := {
