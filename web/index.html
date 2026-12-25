@@ -12,13 +12,14 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0}
 #gate{position:fixed;inset:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;align-content:flex-end;gap:28px 48px;padding:max(clamp(20px,5.5vh,56px),env(safe-area-inset-top)) max(clamp(20px,4.4vw,56px),env(safe-area-inset-right)) max(clamp(20px,5.5vh,56px),env(safe-area-inset-bottom)) max(clamp(20px,4.4vw,56px),env(safe-area-inset-left));background:linear-gradient(#090b1100 35%,#090b11d9),#1b2433 url(poster.jpg) center/cover}
 h1{font-weight:400;font-size:clamp(44px,min(8vw,15vh),92px);line-height:1;letter-spacing:-.025em;margin:0 0 clamp(16px,3.4vh,30px) -.05em}
 #start{display:flex;align-items:center;gap:22px}
-button{font:500 17px Outfit,system-ui,sans-serif;color:#090b11;background:#fff;border:0;border-radius:99px;padding:13px 34px;cursor:pointer;transition:background .12s,transform .12s}
+button{font:500 17px Outfit,system-ui,sans-serif;color:#090b11;background:#fff;border:0;border-radius:99px;padding:13px 34px;white-space:nowrap;cursor:pointer;transition:background .12s,transform .12s}
 button:hover{background:#dfe8f5}button:active{transform:scale(.97)}button:focus-visible{outline:2px solid #fff;outline-offset:4px}
 button[disabled]{background:#ffffff26;color:#ffffffb8;cursor:default;transform:none}
 #note{color:#ffffffa8;font-size:15px}
 dl{display:grid;grid-template-columns:auto auto;gap:2px 22px;margin:0;font-size:15px}dt{font-weight:500;text-align:right}dd{margin:0;color:#ffffffa8}
 #note a{color:#fff}.thumbs{display:none}.phone .keys{display:none}.phone .thumbs{display:grid}
 #safe{position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#lost{position:fixed;left:0;right:0;top:45%;margin:0;text-align:center}
 #bar{position:absolute;left:0;right:0;bottom:0;height:2px;background:#ffffff24}#bar i{display:block;height:100%;width:0;background:#fff}
 @media (max-width:760px),(max-height:460px){dl{font-size:13px}#gate{gap:16px 32px}}
 </style>
@@ -32,6 +33,7 @@ dl{display:grid;grid-template-columns:auto auto;gap:2px 22px;margin:0;font-size:
 <div id="bar"><i id="fill"></i></div>
 </div>
 <i id="safe"></i>
+<p id="lost" hidden>the picture is gone. reload the page to go on.</p>
 <script src="index.js"></script>
 <script>
 {
@@ -56,6 +58,7 @@ measure(); addEventListener('resize', measure); addEventListener('orientationcha
 for (const k of ['gesturestart', 'dblclick', 'contextmenu', 'selectstart']) document.addEventListener(k, e => e.preventDefault());   // no zoom, no menus
 document.addEventListener('touchmove', e => { if (e.cancelable) e.preventDefault(); }, {passive: false});
 document.addEventListener('visibilitychange', () => { if (document.hidden) $('canvas').blur(); });   // the game pauses when it loses the focus
+$('canvas').addEventListener('webglcontextlost', () => { $('lost').hidden = false; });   // a phone short of memory takes the picture away
 const full = async () => { try { await document.documentElement.requestFullscreen({navigationUI: 'hide'}); await screen.orientation.lock('landscape'); } catch (e) {} };   // where it is allowed. iphones say no
 const got = {}, want = {'engine.wasm.gz': SIZE_ENGINE, 'game.bin': SIZE_GAME};
 const show = () => { const a = Object.values(got).reduce((x, y) => x + y, 0), b = Object.values(want).reduce((x, y) => x + y, 0); $('fill').style.width = Math.min(100, a / b * 100) + '%'; };
