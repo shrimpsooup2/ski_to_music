@@ -100,7 +100,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if not e is InputEventKey or not e.pressed or e.echo: return
 	match e.physical_keycode:
 		KEY_SPACE, KEY_ENTER: if mode == "dead" and dead_t > 0.35: _respawn()
-		KEY_ESCAPE: if mode == "dead": _respawn(); pause(); get_viewport().set_input_as_handled()      # or the page it opens would take the same key as "go on"
+		KEY_ESCAPE: if mode == "dead": _respawn(); _place(0.0); _camera(10.0); pause(); get_viewport().set_input_as_handled()      # or the page it opens would take the same key as "go on"
 		KEY_R: if mode in ["play", "dead", "pause", "win"]: restart()
 func _notification(w: int) -> void:
 	if w == NOTIFICATION_APPLICATION_FOCUS_OUT and mode == "play" and not use_bot and not movie: pause()
