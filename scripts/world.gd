@@ -7,7 +7,7 @@ signal progress(f: float)
 const FACE := {   # cross-section outside the piste edge: [distance out, height], same point count for each type
 	Track.FOREST: [[0.0,0.0],[0.5,0.25],[1.0,0.55],[1.6,0.8],[2.4,1.0],[3.4,1.2],[5.0,1.5],[8.0,2.2],[14.0,4.0],[24.0,7.5],[42.0,14.0],[75.0,25.0],[130.0,40.0]],
 	Track.CANYON: [[0.0,0.0],[0.25,0.9],[0.5,2.6],[0.8,4.8],[1.5,6.6],[1.8,9.0],[2.3,11.5],[3.6,13.6],[6.5,15.5],[14.0,18.0],[32.0,23.0],[70.0,31.0],[130.0,42.0]],
-	Track.CAVE: [[0.0,0.0],[0.5,0.7],[0.9,2.0],[1.1,3.8],[1.2,5.8],[1.1,7.8],[1.3,10.5],[2.5,13.0],[5.0,15.0],[12.0,18.0],[30.0,23.0],[70.0,30.0],[130.0,42.0]],
+	Track.CAVE: [[0.0,0.0],[0.5,0.1],[1.0,-0.2],[2.0,-0.9],[4.0,-1.0],[7.0,-0.7],[11.5,1.0],[15.0,9.0],[18.0,19.0],[26.0,25.0],[42.0,29.0],[75.0,34.0],[130.0,42.0]],   # only what is behind the ice, see ice_cave.gd
 	Track.RIDGE: [[0.0,0.0],[0.5,-0.4],[1.1,-2.2],[2.0,-6.0],[3.2,-12.0],[5.0,-21.0],[8.0,-34.0],[13.0,-52.0],[22.0,-78.0],[36.0,-110.0],[60.0,-150.0],[95.0,-190.0],[140.0,-230.0]],
 }
 const LIFT := Mountains.LIFT
@@ -24,8 +24,10 @@ var props := {}                 ## obstacle index -> node, for things that get s
 var mats := {}
 var sky_mat: ShaderMaterial; var clouds := CloudSea.new(); var mountains := Mountains.new(); var weather := Weather.new(); var terrain_mat: ShaderMaterial
 var sky_now := {}
+var compat := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 var flash := 0.0          ## lightning, 0..1, set by weather
 var _tex := {}
+var caves: Array[IceCave] = []
 var _pair := ["", ""]
 
 func tex(n: String) -> Texture2D:
@@ -39,13 +41,12 @@ func shader(n: String, p := {}) -> ShaderMaterial:
 func pos(s: float, x: float, up := 0.0) -> Vector3: return Vector3(x, track.surface(s, x) + up, -s)
 
 func build(tr: Track) -> void:
-	track = tr; rng.seed = 11
+	track = tr; rng.seed = 11; caves = IceCave.find(self)
 	var no := tex("noise.png")
-	terrain_mat = shader("terrain", {"noise": no, "snow_n": tex("snow_n.jpg"), "rock_a": tex("rock.jpg"), "rock_n": tex("rock_n.jpg")})
+	terrain_mat = shader("terrain", {"noise": no, "snow_n": tex("snow_n.jpg"), "rock_a": tex("rock.jpg"), "rock_n": tex("rock_n.jpg"), "cup": tex("scallop.jpg")})
 	mats.rock = shader("rock", {"noise": no, "rock_a": tex("crag.jpg"), "rock_n": tex("crag_n.jpg")})
 	mats.tree = shader("tree", {"tex": tex("branch.png"), "bark": tex("bark.jpg")})
-	mats.ice = shader("ice", {"noise": no, "snow_n": tex("snow_n.jpg")})
-	mats.roof = shader("ice", {"noise": no, "snow_n": tex("snow_n.jpg"), "outside_snow": 1.0, "base": 0.25})
+	mats.ice = shader("ice", {"noise": no})
 	mats.pad = shader("pad")
 	mats.snow = _std(Color(0.92, 0.95, 1.0), 0.8)
 	mats.wood = _std(Color(1, 1, 1), 0.9); mats.wood.albedo_texture = tex("bark.jpg"); mats.wood.uv1_scale = Vector3(1, 6, 1)
@@ -53,7 +54,8 @@ func build(tr: Track) -> void:
 	mats.dye = _std(Color(0.05, 0.22, 0.75, 0.75), 0.9); mats.dye.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mats.dye.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_atmosphere()
 	var t0 := Time.get_ticks_msec(); await _terrain(); var t1 := Time.get_ticks_msec()
-	_roof(); await _step(0.62)
+	for c in caves: add_child(c); c.build()
+	await _step(0.62)
 	_forest(); await _step(0.86); var t2 := Time.get_ticks_msec()
 	_props(); await _step(1.0)
 	print_verbose("built: terrain %d ms, forest %d ms, props %d ms" % [t1 - t0, t2 - t1, Time.get_ticks_msec() - t2])
@@ -118,8 +120,10 @@ func _terrain() -> void:
 	var pts: int = FACE[0].size(); var cols := FLOOR.size() + (pts - 1) * 2
 	var P := PackedVector3Array(); P.resize(rows.size() * cols)
 	var C := PackedColorArray(); C.resize(P.size()); var UVs := PackedVector2Array(); UVs.resize(P.size())
+	var L := PackedVector2Array(); L.resize(P.size())   # light in the caves; in a crevasse x is how much still reaches down there
 	for r in rows.size():
-		s = rows[r]
+		s = rows[r]; var cave: IceCave = null
+		for q in caves: if s > q.s0 - 60.0 and s < q.s1 + 40.0: cave = q
 		var c := track.center(s); var w := track.half(s); var deep := 0.0
 		for g in track.gaps: if s > g.s and s < g.s1: deep = 48.0 if s > g.s + 0.08 and s < g.s1 - 0.08 else 0.7   # a snow lip, then sheer ice
 		var wt := [track.weight(0, s), track.weight(1, s), track.weight(2, s), track.weight(3, s)]
@@ -143,7 +147,10 @@ func _terrain() -> void:
 				y += track.floor_y(s) + track.surface(s, c + side * w) - track.floor_y(s)
 				if deep > 0.0 and j < 3: y -= deep * (1.0 - j / 3.0)
 			P[i] = Vector3(x, y, -s); UVs[i] = Vector2(x - c, s)
-			C[i] = Color(groom, wt[1], wt[2] if deep == 0.0 else maxf(wt[2], 0.75), wt[3])
+			L[i] = cave.floor_light(s, x, y) if cave else Vector2.ZERO; var ice: float = wt[2]
+			if deep > 0.0:   # crevasse: ice up to a little above the lip, then whatever the walls are made of
+				var over := maxi(0, maxi(-fi, fi - FLOOR.size() + 1)); L[i].x = 1.0 - deep * maxf(0.0, 1.0 - over / 3.0) / 48.0; ice = maxf(ice, 1.0 - smoothstep(2.0, 5.5, over))
+			C[i] = Color(groom, wt[1], ice, wt[3])
 		if r % 500 == 499: await _step(0.45 * r / rows.size())
 	var N := PackedVector3Array(); N.resize(P.size())
 	for r in rows.size():
@@ -162,7 +169,7 @@ func _terrain() -> void:
 				ix.append_array([a, a + cols, a + 1, a + 1, a + cols, a + cols + 1])
 		var arr := []; arr.resize(Mesh.ARRAY_MAX)
 		arr[Mesh.ARRAY_VERTEX] = P.slice(r0 * cols, (r1 + 1) * cols); arr[Mesh.ARRAY_NORMAL] = N.slice(r0 * cols, (r1 + 1) * cols)
-		arr[Mesh.ARRAY_COLOR] = C.slice(r0 * cols, (r1 + 1) * cols); arr[Mesh.ARRAY_TEX_UV] = UVs.slice(r0 * cols, (r1 + 1) * cols); arr[Mesh.ARRAY_INDEX] = ix
+		arr[Mesh.ARRAY_COLOR] = C.slice(r0 * cols, (r1 + 1) * cols); arr[Mesh.ARRAY_TEX_UV] = UVs.slice(r0 * cols, (r1 + 1) * cols); arr[Mesh.ARRAY_TEX_UV2] = L.slice(r0 * cols, (r1 + 1) * cols); arr[Mesh.ARRAY_INDEX] = ix
 		_mesh(arr, terrain_mat).visibility_range_end = 1400.0   # the air hides everything past that
 
 func _mesh(arr: Array, mat: Material, shadow := true) -> MeshInstance3D:
@@ -170,35 +177,6 @@ func _mesh(arr: Array, mat: Material, shadow := true) -> MeshInstance3D:
 	var mi := MeshInstance3D.new(); mi.mesh = m
 	if not shadow: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi); return mi
-
-func _roof() -> void:   # vault of the ice cave, plus icicles
-	var s0 := -1.0; var s1 := 0.0; var s := 0.0
-	while s < track.length:
-		if track.weight(Track.CAVE, s) > 0.6: s0 = s if s0 < 0 else s0; s1 = s
-		s += 2.0
-	if s0 < 0: return
-	const A := 15
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var rows := 0
-	s = s0
-	var tips: Array[Transform3D] = []
-	while s <= s1:
-		var w := track.half(s) + 3.4
-		for a in A:
-			var u := a / float(A - 1) * PI; var j := _nz(s * 0.16, a * 1.3) * 1.3
-			st.set_uv(Vector2(a, s))
-			var p := pos(s, track.center(s) - cos(u) * w, 0.0); p.y = track.floor_y(s) + 8.5 + sin(u) * (9.5 + j) + _nz(s * 0.5, a) * 0.3
-			st.add_vertex(p)
-			if a > 1 and a < A - 2 and rng.randf() < 0.16:
-				var z := rng.randf_range(0.5, 1.0); tips.append(Transform3D(Basis.from_scale(Vector3(z * 0.34, z * rng.randf_range(1.2, 3.4), z * 0.34)), p + Vector3(0, 0.2, 0)))
-		rows += 1; s += 2.6
-	for r in rows - 1:
-		for a in A - 1:
-			var i := r * A + a
-			for k in [i, i + 1, i + A, i + 1, i + A + 1, i + A]: st.add_index(k)
-	st.generate_normals()
-	var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = mats.roof; add_child(mi)
-	var cone := CylinderMesh.new(); cone.top_radius = 0.5; cone.bottom_radius = 0.0; cone.height = 1.0; cone.radial_segments = 7; cone.rings = 1
-	_multi(cone, mats.ice, tips, 0.0)
 
 func _multi(mesh: Mesh, mat: Material, xf: Array, vis_end: float, shadow := true, vis_begin := 0.0, only_shadow := false, chunk := 110.0) -> void:
 	if xf.is_empty(): return
@@ -262,7 +240,8 @@ func _forest() -> void:
 				if rng.randf() < 0.14: stones[rng.randi() % 3].append(_stone(s, side, rng.randf_range(1.6, 4.0), rng.randf_range(0.6, 1.5)))
 			elif pl > 0.7:
 				if rng.randf() < 0.5 and track.weight(Track.CAVE, s) < 0.3: near[rng.randi() % 3].append(_tree_at(s + rng.randf() * 3.0, side, rng.randf_range(5.5, 14.0), rng.randf_range(6.0, 11.0)))
-				far[rng.randi() % 2].append(_tree_at(s + rng.randf() * 3.5, side, 12.0 + pow(rng.randf(), 1.5) * 60.0, rng.randf_range(7.0, 14.0)))
+				var tr := _tree_at(s + rng.randf() * 3.5, side, 12.0 + pow(rng.randf(), 1.5) * 60.0, rng.randf_range(7.0, 14.0)); var to := rng.randi() % 2
+				if track.weight(Track.CAVE, s) < 0.3: far[to].append(tr)   # nothing grows on a glacier
 				if rng.randf() < 0.10 and track.weight(Track.CAVE, s) < 0.1: stones[rng.randi() % 3].append(_stone(s, side, rng.randf_range(0.7, 1.2), rng.randf_range(0.5, 1.1)))
 			elif ri > 0.7 and rng.randf() < 0.22: stones[rng.randi() % 3].append(_stone(s, side, rng.randf_range(0.8, 3.0), rng.randf_range(0.9, 2.4)))
 		s += 3.6
@@ -359,8 +338,7 @@ func _props() -> void:
 			"tree":
 				var m := _part(_node(o.s, o.x, -0.2), conifer(3, 21, 6), mats.tree); m.scale = Vector3(7.0, 10.5, 7.0)
 			"pillar":
-				var nd := _node(o.s, o.x)
-				_part(nd, _cyl(1.25, 0.55, 6.0, 9), mats.ice, Vector3(0, 2.6, 0)); _part(nd, _cyl(0.55, 1.7, 9.0, 9), mats.ice, Vector3(0, 9.6, 0))
+				IceCave.pillar(self, o)
 			"log":
 				var w := track.half(o.s) + 2.5; var nd := _node(o.s, track.center(o.s), 0.42)
 				_part(nd, _cyl(0.5, 0.42, w * 2, 12), mats.wood, Vector3.ZERO, Vector3.ONE, Vector3(0, 0, PI / 2)); _part(nd, _cyl(0.42, 0.36, w * 1.7, 10), mats.snow, Vector3(0, 0.15, 0), Vector3(1, 1, 0.8), Vector3(0, 0, PI / 2))
@@ -440,10 +418,11 @@ func update(beat: float, cam: Vector3, s: float, pulse: float, k := 1.0) -> void
 	sky_mat.set_shader_parameter("horizon", hz)
 	clouds.light(hz.lerp(o.sun_c * k, 0.35) * lerpf(1.08, 0.9, o.night), hz.lerp(o.amb * k, 0.55) * lerpf(0.85, 0.7, o.night), hz, (o.sun as Vector3).normalized(), o.night)
 	mountains.light(o, hz, k)
-	terrain_mat.set_shader_parameter("glow", o.glow * k)
+	terrain_mat.set_shader_parameter("glow", o.glow * k); var hv: Color = (o.amb * o.amb_e + o.sun_c * (o.sun_e * 0.12) + Color(0.16, 0.24, 0.26) * track.weight(Track.CAVE, s)) * k; terrain_mat.set_shader_parameter("heaven", Vector3(hv.r, hv.g, hv.b))
 	sun.light_color = o.sun_c; sun.light_energy = o.sun_e * k
 	sun.basis = Basis.looking_at(-(o.sun as Vector3).normalized(), Vector3.UP)
 	env.ambient_light_color = o.amb; env.ambient_light_energy = o.amb_e * k + flash * 1.5
-	env.fog_light_color = hz; env.fog_density = o.fog_d; env.background_color = hz; env.tonemap_exposure = o.expo * 1.30
+	var dk := track.weight(Track.CAVE, s) * (0.0 if compat else 1.0); env.ambient_light_energy *= lerpf(1.0, 0.45, dk)   # see depth() in cave_ice.gdshaderinc
+	env.fog_light_color = hz * lerpf(1.0, 0.35, dk); env.fog_density = o.fog_d; env.background_color = hz; env.tonemap_exposure = o.expo * 1.30
 	backdrop.position = Vector3(cam.x, track.floor_y(s) + 8.0, cam.z)
 	for i in 2: mats["tip%d" % i].emission_energy_multiplier = lerpf(0.25, 1.6, o.night) + pulse * lerpf(0.5, 1.6, o.night)

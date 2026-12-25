@@ -1,12 +1,15 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 // COLOR.r groomed piste, .g rock wall, .b ice cave, .a ridge.  UV.x metres from the middle, UV.y metres down the hill
+// UV2: in the cave x daylight, y blue light through the roof.  On crevasse walls x is the daylight left, 1 at the lip
+#include "res://shaders/cave_ice.gdshaderinc"
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform sampler2D snow_n : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D rock_a : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D rock_n : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D cup : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec3 snow_col : source_color = vec3(0.86, 0.895, 0.94);
-uniform float glow = 0.0;
+uniform float glow = 0.0; uniform vec3 heaven = vec3(0.4);   // heaven: how much light the sky sends down into a crevasse
 global uniform float beat_pulse;
 varying vec3 wp; varying vec3 wn;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = NORMAL; }
@@ -42,16 +45,24 @@ void fragment() {
 	float ledge = rn.y * 0.8 + n.y * 0.55 + (mid.r - 0.5) * 0.7 + (mid.b - 0.5) * 0.25;
 	float snow = smoothstep(0.42, 0.60, ledge);
 	snow = max(snow, groom);
-	// ---- blue glacier ice in the cave
-	float ice = COLOR.b * (1.0 - groom);
-	float az = smoothstep(0.35, 0.65, aw.z);                                                                      // crevasse walls face you, cave walls run past you
-	float vein = pow(clamp(1.0 - abs(mix(texture(noise, wp.zy * 0.045 + n.xy * 0.1).g, texture(noise, wp.xy * vec2(0.060, 0.034)).g, az) * 2.0 - 1.0), 0.0, 1.0), 6.0);
-	float strata = mix(mid.g, texture(noise, vec2(wp.x * 0.018, wp.y * 0.16)).g * 0.6 + texture(noise, wp.xy * 0.09).r * 0.4, az);
-	vec3 icec = mix(vec3(0.05, 0.22, 0.36), vec3(0.42, 0.72, 0.86), strata * 0.7 + vein * 0.5);
-	rc = mix(rc, icec, ice); rn = normalize(mix(rn, sn, ice * 0.7));
-	snow *= 1.0 - ice * 0.75;
-	float fres = pow(1.0 - clamp(dot(normalize(VIEW), (VIEW_MATRIX * vec4(rn, 0.0)).xyz), 0.0, 1.0), 3.0);
-	vec3 emi = ice * (1.0 - snow) * (vec3(0.02, 0.16, 0.26) * (0.45 + vein * (0.7 + beat_pulse * 2.6)) + vec3(0.1, 0.3, 0.4) * fres * 0.35);
+	// ---- blue glacier ice: crevasse walls, and glazed patches on the cave floor
+	float cave = COLOR.b; float ice = smoothstep(0.25, 0.75, cave + (mid.g - 0.5) * 0.9 * step(cave, 0.98)) * (1.0 - groom); vec3 vw = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz; vec3 emi = vec3(0.0);
+	if (cave > 0.01) {
+		vec2 cq = mix(wp.zy, wp.xy, smoothstep(0.35, 0.65, aw.z)); vec2 cs = cup_slope(texture(cup, cq.yx / CUP)) * 0.6; vec2 bed = beds(noise, wp.y, cq.x);
+		vec3 cn = normalize(n + (aw.z > aw.x ? vec3(-cs.y, -cs.x, 0.0) : vec3(0.0, -cs.x, -cs.y)));
+		float fres = pow(1.0 - clamp(dot(vw, cn), 0.0, 1.0), 4.0);
+		float down = (1.0 - clamp(UV2.x, 0.0, 1.0)) * 48.0; float layer = texture(noise, vec2(wp.y * 0.16 + bed.y * 0.05, cq.x * 0.006)).g;      // metres below the lip; every winter left a layer
+		vec3 lit = through(0.8 + 0.85 * down + 5.0 * (layer - 0.4), 0.3) * (0.55 + 0.9 * smoothstep(-0.5, 0.6, cn.y - n.y)) * (1.0 - 0.75 * bed.x);
+		rc = mix(rc, mix(vec3(0.10, 0.22, 0.28), vec3(0.03), bed.x * 0.8), ice); rn = normalize(mix(rn, cn, ice)); snow *= 1.0 - ice * smoothstep(0.75, 0.45, n.y);
+		emi = ice * (1.0 - snow) * heaven * (lit * 1.1 + vec3(0.3, 0.6, 0.8) * fres * 0.5 * exp(-down * 0.08));
+		// the piste: snow, but wind and meltwater have left bare blue ice showing through, mostly towards the edges
+		float bare = smoothstep(0.575, 0.625, big.g * 0.40 + mid.g * 0.36 + (texture(noise, wp.xz * 0.31).b - 0.5) * 0.10 + smoothstep(2.0, 6.5, abs(UV.x)) * 0.25) * smoothstep(0.55, 0.9, cave) * snow * step(0.7, n.y);
+		vec3 blue = through(3.5, 0.4) * UV2.y, day = vec3(0.80, 0.93, 1.0) * UV2.x; vec3 gn = normalize(n + vec3(bump.x, 0.0, -bump.y) * 0.10); vec3 refl = reflect(-vw, gn);
+		vec3 rough_n = normalize(n + vec3(bump.x, 0.0, -bump.y) * 1.1); float rake = 0.35 + 1.1 * clamp(dot(rough_n, normalize(vec3(0.0, 0.5, -1.0))), 0.0, 1.0);          // light comes in low, along the cave
+		col *= mix(vec3(1.0), vec3(0.62, 0.66, 0.70), cave * snow); col = mix(col, vec3(0.13, 0.28, 0.35), bare * 0.85); rough = mix(rough, 0.10, bare); sn = normalize(mix(sn, gn, bare));
+		emi += snow * cave * (col * (day * 0.90 * rake + blue * 1.0 * (0.6 + 0.4 * rake)) + bare * blue * 0.14 + bare * (0.07 + 0.75 * pow(1.0 - clamp(dot(vw, gn), 0.0, 1.0), 3.0)) * (blue * 1.1 + day * 0.7) * smoothstep(-0.3, 0.5, refl.y));
+		emi = depth(emi, OUTPUT_IS_SRGB);
+	}
 	ALBEDO = mix(rc, col, snow);
 	NORMAL = normalize((VIEW_MATRIX * vec4(mix(rn, sn, snow), 0.0)).xyz);
 	ROUGHNESS = mix(mix(0.86, 0.16, ice), rough, snow);

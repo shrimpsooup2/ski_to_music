@@ -158,7 +158,9 @@ func _process(dt: float) -> void:
 	if mv.length() > 8.0: mv = Vector3.ZERO
 	var o := world.sky_now; var kk := 1.0 - dim * 0.5; var lit: Color = (o.sun_c * (o.sun_e * 0.50) + o.amb * (o.amb_e * 0.75)) * kk; var sh: Color = (o.sun_c * (o.sun_e * 0.16) + o.amb * (o.amb_e * 1.0)) * kk
 	var sund: Vector3 = (o.sun as Vector3).normalized(); sunlit = lerpf(sunlit, 1.0 if world.in_sun(skier.position + Vector3(0, 0.6, 0), sund) else 0.0, 1.0 - exp(-12.0 * dt))
-	snow.tint((o.amb * (o.amb_e * 1.25) * kk).lerp(lit, 0.22 + 0.78 * sunlit), sh, sund, sunlit)   # airborne snow is lit by the same sun and sky as the snow on the ground
+	var ice: float = (1.0 - o.u if o.a_name == "cave" else 0.0) + (o.u if o.b_name == "cave" else 0.0); if o.a_name == o.b_name: ice = minf(ice, 1.0)      # inside the glacier the ice itself is the lamp
+	var air: Color = (o.amb * (o.amb_e * 1.25) * kk).lerp(lit, 0.22 + 0.78 * sunlit); air = air.lerp(Color(0.60, 0.84, 0.95) * 0.62 * kk, ice * 0.85 * (1.0 - sunlit)); sh = sh.lerp(Color(0.26, 0.50, 0.66) * kk, ice * 0.85 * (1.0 - sunlit))
+	snow.tint(air, sh, sund, sunlit)   # airborne snow is lit by the same sun and sky as the snow on the ground
 	world.weather.tick(dt, o, cam, Vector3(sim.vx, sim.vy, -sim.speed) if mode == "play" else Vector3.ZERO, lit, sh, beat, _energy(beat), 1.0 - track.weight(Track.CAVE, sim.s))
 	accent = ACCENT[world.sky_now.a_name].lerp(ACCENT[world.sky_now.b_name], world.sky_now.u); fx.accent = accent; over.accent = accent
 	var going := Vector3(sim.vx, sim.vy, -sim.speed) if mode == "play" else Vector3.FORWARD
