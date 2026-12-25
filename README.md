@@ -2,7 +2,7 @@
 
 A rhythm game about going down a mountain. Realistic alps, anime impacts, one orange bean. Built with Godot 4.4.1.
 
-Open the folder in Godot 4.4 or newer and press F5.
+**[Play it in the browser](https://shrimpsooup2.github.io/ski_to_music/)**, on a computer or a phone. Or open the folder in Godot 4.4 or newer and press F5.
 
 Three levels: **black snow** (green, start here), **first tracks** (blue) and **shiawase** (black).
 
@@ -110,7 +110,7 @@ godot --headless -s tests/sloppy.gd          # how forgiving it is with slow, mi
 godot --headless -s tests/novice.gd          # how often a beginner crashes, part by part (add -- level=black_snow skill=0, 1 or 2)
 ```
 
-`tools/pages.gd` takes a picture of every page. `tools/build_web.sh` makes the browser version in `build/site`, `tools/zip_web.sh` packs it for itch.io. `tools/record.sh run.mp4` films a full autopilot run (add `960x540 30 fast` for a quick, rougher one).
+`tools/pages.gd` takes a picture of every page. `tools/build_web.sh` makes the browser version in `build/site`, `tools/zip_web.sh` packs it for itch.io. `tools/pages.sh push` builds the last commit again for the public address above, without the song that is not ours. `tools/record.sh run.mp4` films a full autopilot run (add `960x540 30 fast` for a quick, rougher one).
 
 ## Credits
 
