@@ -1,5 +1,5 @@
 class_name Figure
-## The shapes the rider can have. All of them are plain and have the proportions of the bean: as tall, about as wide, soft corners. Keep new ones that way.
+## The shapes the rider can have. All of them are plain and have the proportions of the bean: as tall, about as wide, edges only a little rounded. Keep new ones that way.
 ## Each stands on y = 0 and has enough rows of points to bend and squash.
 ## make() -> {"mesh", "height", "round": radius of its underside, "foot": half width of a flat underside, "up": hovers that much higher than the bean}
 
@@ -12,10 +12,10 @@ static func make(id: String) -> Dictionary:
 	return _made[id]
 static func _build(id: String) -> Dictionary:
 	match id:
-		"box": return {"mesh": _box(0.52, TALL * 0.96, 0.12), "round": 0.0, "foot": 0.15, "up": 0.02}
+		"box": return {"mesh": _box(0.52, TALL * 0.96, 0.055), "round": 0.0, "foot": 0.20, "up": 0.02}
 		"can": return {"mesh": _lathe(_rows(_soft([[0, 0], [0.275, 0], [0.275, TALL * 0.97], [0, TALL * 0.97]], [0.0, 0.075, 0.075, 0.0]))), "round": 0.0, "foot": 0.20, "up": 0.02}
-		"cone": return {"mesh": _lathe(_cone(0.315, 1.59, 0.15)), "round": 0.0, "foot": 0.24, "up": 0.02}
-		"egg": return {"mesh": _lathe(_egg(0.305, 0.40, TALL)), "round": 0.24, "foot": 0.0, "up": 0.0}
+		"cone": return {"mesh": _lathe(_cone(0.325, 1.20, 0.075)), "round": 0.0, "foot": 0.27, "up": 0.02}
+		"egg": return {"mesh": _lathe(_egg(0.65, 0.93, 0.095)), "round": 0.36, "foot": 0.0, "up": 0.0}
 	var cap := CapsuleMesh.new(); cap.radius = WIDE * 0.5; cap.height = TALL; cap.radial_segments = SEG; cap.rings = 24
 	var st := SurfaceTool.new(); st.append_from(cap, 0, Transform3D(Basis.IDENTITY, Vector3(0, TALL * 0.5, 0))); return {"mesh": st.commit(), "round": WIDE * 0.5, "foot": 0.0, "up": 0.0}      # the bean
 
@@ -35,10 +35,10 @@ static func _rows(v: PackedVector2Array) -> PackedVector2Array:   # long sides c
 		for k in n + 1: o.append(v[i - 1].lerp(v[i], (k + 1.0) / (n + 1.0)))
 	return o
 static func _cone(R: float, H: float, r: float) -> PackedVector2Array:      # r: how round the point is
-	var a := atan(R / H); var top := _arc(Vector2(0, H - r / sin(a)), r, a, PI / 2, 8); var o := _soft([[0, 0], [R, 0], [top[0].x, top[0].y]], [0.0, 0.075, 0.0]); o.append_array(top.slice(1)); return _rows(o)
-static func _egg(r: float, belly: float, h: float) -> PackedVector2Array:      # belly: how high up it is widest
-	var o := PackedVector2Array(); const N := 48
-	for i in N + 1: var a := lerpf(-PI / 2, PI / 2, i / float(N)); o.append(Vector2(maxf(0.0, cos(a)) * r, belly + sin(a) * (belly if a < 0.0 else h - belly)))
+	var a := atan(R / H); var top := _arc(Vector2(0, H - r / sin(a)), r, a, PI / 2, 8); var o := _soft([[0, 0], [R, 0], [top[0].x, top[0].y]], [0.0, 0.040, 0.0]); o.append_array(top.slice(1)); return _rows(o)
+static func _egg(wide: float, h: float, low: float) -> PackedVector2Array:      # the curve of a real egg (Huegelschaeffer). low: how far below the middle it is widest
+	var o := PackedVector2Array(); const N := 56
+	for i in N + 1: var x := -h * 0.5 * cos(PI * i / N); o.append(Vector2(wide * 0.5 * sqrt(maxf(0.0, (h * h - 4.0 * x * x) / (h * h + 8.0 * low * x + 4.0 * low * low))), x + h * 0.5))
 	return o
 static func _lathe(p: PackedVector2Array) -> ArrayMesh:
 	var s := Shape.new(); var rings := []
