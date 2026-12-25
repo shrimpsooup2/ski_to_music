@@ -65,7 +65,7 @@ Levels come from three places, main, yours and online, and all go through `Level
 - `scripts/ice_cave.gd` and `shaders/cave*.gdshader`: the glacier cave: one skin of melted cups, lit through the ice and from its mouths and melt shafts. `shaders/cave_ice.gdshaderinc` is the ice itself, also used for the walls of crevasses. `tools/make_ice.py` bakes the cups.
 - `scripts/moods.gd`: time of day, light and weather for each part of a song. `scripts/weather.gd`: snow, wind, mist and lightning.
 - `scripts/skier.gd`: the rider. Every part of its motion is a stiff spring. It floats above its skis or snowboard (`FLOAT`), nothing ties them together. What it wears never changes how it rides.
-- `scripts/data/gear.gd`: everything there is to wear: shapes, colors, styles, paints. `scripts/figure.gd` makes the shapes. A new one needs to stand on the ground and say how tall it is.
+- `scripts/data/gear.gd`: everything there is to wear: shapes, colors, styles, paints. `scripts/figure.gd` makes the shapes. They are plain and all have the proportions of the bean, a test checks that.
 - `scripts/ski.gd` and `shaders/ski.gdshader`: skis and snowboards with their bindings, one mesh and one material each. `Ski.FORM` is the outline, `Ski.LOOK` the graphic and the colors, and a style or paint in `Gear.ITEMS` can change any of it. `scripts/board.gd`: the snowboard bindings. `scripts/shape.gd` is the kit they are modelled with, `tools/make_ski.py` bakes the scratches and the dusting of snow.
 - `scripts/fx.gd` and `shaders/fx_*`: impact effects in the scene: shock rings, blades of light, afterimages, snow plumes.
 - `scripts/overlay.gd`: screen-space strokes and glints. `shaders/post.gdshader`: impact frames, light shafts, film grade.

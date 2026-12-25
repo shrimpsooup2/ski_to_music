@@ -64,7 +64,7 @@ func _gear() -> void:
 	for s in Gear.SLOTS:
 		var ids: Array = Gear.ITEMS[s].map(func(q): return q.id); var names: Array = Gear.ITEMS[s].map(func(q): return q.name); var twice := func(l: Array) -> bool: return range(l.size()).any(func(i): return l.find(l[i]) != i)
 		ok("%d in %s, no two alike" % [ids.size(), s], not twice.call(ids) and not twice.call(names) and names.all(func(n): return n == n.to_lower()))
-	for q in Gear.ITEMS.shape: var f := Figure.make(q.id); var a: AABB = f.mesh.get_aabb(); ok("%s stands on the ground and is as tall as it says" % q.id, absf(a.position.y) < 0.005 and absf(a.end.y - f.height) < 0.012 and a.size.x < 1.0 and a.end.y < 1.1)
+	for q in Gear.ITEMS.shape: var f := Figure.make(q.id); var a: AABB = f.mesh.get_aabb(); ok("%s has the proportions of the bean" % q.id, absf(a.size.y / Figure.TALL - 1.0) < 0.08 and absf(a.size.x / Figure.WIDE - 1.0) < 0.15 and a.size.z < Figure.WIDE * 1.15); ok("%s stands on the ground and is as tall as it says" % q.id, absf(a.position.y) < 0.005 and absf(a.end.y - f.height) < 0.012)
 	var k := Skier.new(); root.add_child(k); var bad_ := []
 	for ride in ["skis", "board"]: for q in Gear.ITEMS[ride]:
 		for u in q: if u not in ["id", "name", "form"] and not Ski.LOOK.has(u): bad_.append(u)
@@ -79,11 +79,11 @@ func _gear() -> void:
 
 func _customize() -> void:
 	var line := func(t: String) -> Item: return app.screen.items().filter(func(i): return i.title == t and i.visible)[0]
-	await choose("customize"); ok("customize opens", page() == "gear" and app.game.near); var row: Item = line.call("shape"); row.grab_focus(); await press(KEY_D); ok("d takes the next shape", Gear.worn("shape").id == "box" and row.value == "box" and app.game.skier.figure == Figure.make("box")); await press(KEY_A); await press(KEY_A); ok("a goes back and round", Gear.worn("shape").id == "snowman")
+	await choose("customize"); ok("customize opens", page() == "gear" and app.game.near); var row: Item = line.call("shape"); row.grab_focus(); await press(KEY_D); ok("d takes the next shape", Gear.worn("shape").id == "box" and row.value == "box" and app.game.skier.figure == Figure.make("box")); await press(KEY_A); await press(KEY_A); ok("a goes back and round", Gear.worn("shape").id == "egg")
 	await press(KEY_S); await press(KEY_D); ok("s, d: another color, and matching skis", Gear.worn("body").id == "yellow" and app.game.skier.skis[0].mat.get_shader_parameter("tint") == Gear.worn("body").color and not app.game.near_ride)
 	await press(KEY_S); await press(KEY_D); ok("onto a snowboard", Gear.worn("ride").id == "board" and app.game.skier.boarding and app.game.near_ride); await press(KEY_S); await press(KEY_D); ok("the styles are those of boards now", root.gui_get_focus_owner() == line.call("style") and Gear.worn("board").id == "carve" and not Profile.data.wear.has("skis"))
 	(line.call("paint") as Item).picked.emit(3); ok("a click on a dot picks it", Gear.worn("paint").id == "gold"); await press(KEY_ESCAPE); ok("esc leaves", page() == "title" and not app.game.near and not app.game.near_ride)
-	Profile.read(); ok("and it is all remembered", Gear.worn("shape").id == "snowman" and Gear.worn("board").id == "carve" and Gear.worn("paint").id == "gold")
+	Profile.read(); ok("and it is all remembered", Gear.worn("shape").id == "egg" and Gear.worn("board").id == "carve" and Gear.worn("paint").id == "gold")
 
 func _menus() -> void:
 	app = load("res://main.tscn").instantiate(); root.add_child(app)

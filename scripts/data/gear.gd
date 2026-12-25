@@ -9,7 +9,7 @@ const SLOTS := {
 	"ride": {"name": "ride"}, "skis": {"name": "style", "with": ["ride", "skis"]}, "board": {"name": "style", "with": ["ride", "board"]}, "paint": {"name": "paint", "swatch": "tint"},
 }
 const ITEMS := {
-	"shape": [{"id": "bean", "name": "bean"}, {"id": "box", "name": "box"}, {"id": "ball", "name": "ball"}, {"id": "can", "name": "can"}, {"id": "cone", "name": "cone"}, {"id": "gem", "name": "gem"}, {"id": "star", "name": "star"}, {"id": "ring", "name": "ring"}, {"id": "snowman", "name": "snowman"}],
+	"shape": [{"id": "bean", "name": "bean"}, {"id": "box", "name": "box"}, {"id": "can", "name": "can"}, {"id": "cone", "name": "cone"}, {"id": "egg", "name": "egg"}],
 	"body": [
 		{"id": "orange", "name": "orange", "color": Color(1.0, 0.33, 0.05)}, {"id": "yellow", "name": "yellow", "color": Color(1.0, 0.74, 0.08)}, {"id": "lime", "name": "lime", "color": Color(0.62, 0.90, 0.12)}, {"id": "green", "name": "green", "color": Color(0.08, 0.62, 0.30)},
 		{"id": "teal", "name": "teal", "color": Color(0.04, 0.68, 0.66)}, {"id": "blue", "name": "blue", "color": Color(0.08, 0.34, 0.96)}, {"id": "purple", "name": "purple", "color": Color(0.46, 0.22, 0.94)}, {"id": "pink", "name": "pink", "color": Color(1.0, 0.36, 0.66)},
