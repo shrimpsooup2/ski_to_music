@@ -21,9 +21,9 @@ var music := AudioStreamPlayer.new(); var sfx := {}; var carve := AudioStreamPla
 var mode := "load"; var song := 0.0; var from_beat := 0.0; var checkpoint := 0.0; var dead_t := 0.0; var end_t := 0.0
 var tries := 1; var moves := 0; var on_beat := 0; var flat := 0; var streak := 0; var seen := {}
 var imp := 0.0; var imp_kind := 0; var dim := 0.0; var plunge := 0.0; var ghost_t := 0.0; var deaths := 0; var accent := Color.WHITE
-var trauma := 0.0; var punch := 0.0; var punch_v := 0.0; var shock := -1.0; var shock_amp := 0.0; var aberr := 0.0; var flash := 0.0; var groove := 0.0; var soft := false
+var drift := 0.0; var sunlit := 1.0; var trauma := 0.0; var punch := 0.0; var punch_v := 0.0; var shock := -1.0; var shock_amp := 0.0; var aberr := 0.0; var flash := 0.0; var groove := 0.0; var soft := false
 var freeze := 0.0; var lag := 0.0; var hist: Array = []; var cam_pos := Vector3.ZERO; var cam_look := Vector3.ZERO; var cam_roll := 0.0; var cam_h := 0.0; var cam_floor := 0.0; var last_p := Vector3.ZERO; var title_f := 1.0
-var shadow := MeshInstance3D.new(); var trail := ImmediateMesh.new(); var trail_pts: Array = []; var spray: GPUParticles3D
+var shadow := MeshInstance3D.new(); var snow := Snow.new();
 var dead_v := Vector3.ZERO; var dead_p := Vector3.ZERO; var dead_spin := Vector3.ZERO; var dead_why := ""; var scrape_t := 0.0
 const SIZE := 1.18
 var use_bot := false; var stop_beat := 1e9; var movie := false; var last_msg := ""; var pausing := false
@@ -44,7 +44,7 @@ func _ready() -> void:
 	world.progress.connect(func(f): hud.load_f = f; hud.queue_redraw())
 	await get_tree().process_frame; await get_tree().process_frame
 	await world.build(track)
-	bot = SkiBot.new(track); add_child(skier); skier.scale = Vector3.ONE * SIZE; add_child(fx); fx.setup(skier, cam); _bits()
+	bot = SkiBot.new(track); add_child(skier); skier.scale = Vector3.ONE * SIZE; add_child(fx); fx.setup(skier, cam); add_child(snow); snow.setup(track, fx.noise); _bits()
 	var se: Array = track.data.sections   # one stretch of the progress line per part of the song
 	for i in se.size(): if i == 0 or se[i].sky != se[i - 1].sky: hud.marks.append(se[i].b / track.end_beat)
 	sim.reset(0.0); hist.clear(); _remember(); _place(0.0)
@@ -65,17 +65,11 @@ func _bits() -> void:
 	var tx := GradientTexture2D.new(); tx.fill = GradientTexture2D.FILL_RADIAL; tx.fill_from = Vector2(0.5, 0.5); tx.fill_to = Vector2(0.5, 0.0); tx.width = 64; tx.height = 64; var g := Gradient.new(); g.set_color(0, Color(1, 1, 1, 1)); g.set_color(1, Color(1, 1, 1, 0)); tx.gradient = g
 	# landing marker: tells you where you'll touch down
 	var q := PlaneMesh.new(); q.size = Vector2(1.7, 1.7); shadow.mesh = q; var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.albedo_texture = tx; m.albedo_color = Color(0.03, 0.05, 0.16, 0.75); shadow.material_override = m; shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(shadow)
-	var tm := StandardMaterial3D.new(); tm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; tm.vertex_color_use_as_albedo = true; tm.roughness = 1.0; tm.cull_mode = BaseMaterial3D.CULL_DISABLED; var ti := MeshInstance3D.new(); ti.mesh = trail; ti.material_override = tm; ti.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; ti.extra_cull_margin = 200.0; add_child(ti)
-	spray = _parts(tx, 260, 0.5, 0.42, Color(1, 1, 1, 0.42)); var sp: ParticleProcessMaterial = spray.process_material; sp.direction = Vector3(0, 0.9, 0.8); sp.spread = 26.0; sp.initial_velocity_min = 4.0; sp.initial_velocity_max = 11.0; sp.gravity = Vector3(0, -16, 0)
-func _parts(tx: Texture2D, n: int, life: float, sz: float, col: Color) -> GPUParticles3D:
-	var p := GPUParticles3D.new(); p.amount = n; p.lifetime = life; p.local_coords = false; p.visibility_aabb = AABB(Vector3(-60, -60, -60), Vector3(120, 120, 120)); p.fixed_fps = 0; p.interpolate = false
-	var pp := ParticleProcessMaterial.new(); pp.scale_min = 0.35; pp.scale_max = 1.3; var c := Curve.new(); c.add_point(Vector2(0, 0.5)); c.add_point(Vector2(0.25, 1.0)); c.add_point(Vector2(1, 0.0)); var ct := CurveTexture.new(); ct.curve = c; pp.scale_curve = ct; p.process_material = pp
-	var q := QuadMesh.new(); q.size = Vector2.ONE * sz; var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; m.albedo_texture = tx; m.albedo_color = col; q.material = m; p.draw_pass_1 = q; p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(p); return p
 
 # ------------------------------------------------------------------ flow
 func _go(beat: float, ghost: bool) -> void:
 	from_beat = beat; song = beat * track.spb; sim.reset(beat); sim.ghost_until = beat + 4.0 if ghost else -1.0; bot.reset(beat)
-	mode = "play"; hud.show_mode("play"); hist.clear(); _remember(); cam_floor = 0.0; trail_pts.clear(); fx.clear(); over.items.clear(); world.weather.clear(); freeze = 0.0; lag = 0.0; shock = -1.0; imp = 0.0; dim = 0.0; plunge = 0.0; skier.visible = true; skier.trick = {}; skier.rotation = Vector3.ZERO; pm.set_shader_parameter("dead", 0.0)
+	mode = "play"; hud.show_mode("play"); hist.clear(); _remember(); cam_floor = 0.0; snow.clear(); fx.clear(); over.items.clear(); world.weather.clear(); freeze = 0.0; lag = 0.0; shock = -1.0; imp = 0.0; dim = 0.0; plunge = 0.0; skier.visible = true; skier.trick = {}; skier.rotation = Vector3.ZERO; pm.set_shader_parameter("dead", 0.0)
 	for k in world.props: world.props[k].visible = true
 	if ResourceLoader.exists(track.data.music): music.stream = load(track.data.music); music.pitch_scale = 1.0; music.play(song)
 	else: hud.say("no song yet, see readme")
@@ -151,8 +145,8 @@ func _process(dt: float) -> void:
 	over.focus = cam.unproject_position(cam.global_position - cam.global_basis.z * 50.0); var mv := skier.position - last_p; last_p = skier.position
 	if mv.length() > 8.0: mv = Vector3.ZERO
 	var o := world.sky_now; var kk := 1.0 - dim * 0.5; var lit: Color = (o.sun_c * (o.sun_e * 0.50) + o.amb * (o.amb_e * 0.75)) * kk; var sh: Color = (o.sun_c * (o.sun_e * 0.16) + o.amb * (o.amb_e * 1.0)) * kk
-	fx.tint(lit, sh)   # airborne snow is lit by the same sun and sky as the snow on the ground
-	(spray.draw_pass_1.material as StandardMaterial3D).albedo_color = Color(lit.r, lit.g, lit.b, 0.42)
+	var sund: Vector3 = (o.sun as Vector3).normalized(); sunlit = lerpf(sunlit, 1.0 if world.in_sun(skier.position + Vector3(0, 0.6, 0), sund) else 0.0, 1.0 - exp(-12.0 * dt))
+	snow.tint((o.amb * (o.amb_e * 1.25) * kk).lerp(lit, 0.22 + 0.78 * sunlit), sh, sund, sunlit)   # airborne snow is lit by the same sun and sky as the snow on the ground
 	world.weather.tick(dt, o, cam, Vector3(sim.vx, sim.vy, -sim.speed) if mode == "play" else Vector3.ZERO, lit, sh, beat, _energy(beat), 1.0 - track.weight(Track.CAVE, sim.s))
 	accent = ACCENT[world.sky_now.a_name].lerp(ACCENT[world.sky_now.b_name], world.sky_now.u); fx.accent = accent; over.accent = accent
 	var going := Vector3(sim.vx, sim.vy, -sim.speed) if mode == "play" else Vector3.FORWARD
@@ -189,12 +183,12 @@ func _event(e: Dictionary) -> void:
 	var foot := Vector3(e.x, e.y, -e.s); var mid := foot + Vector3(0, 1.0, 0)
 	match e.k:
 		"jump":
-			var good := _beat_hit(e.b); skier.hop(); play("jump", -3.0, randf_range(0.96, 1.05)); fx.ring(foot, 2.3 if good else 1.6, 0.26); fx.burst(foot, 0.35); _punch(-24.0); _shake(0.10)
+			var good := _beat_hit(e.b); skier.hop(); play("jump", -3.0, randf_range(0.96, 1.05)); fx.ring(foot, 2.3 if good else 1.6, 0.26); snow.splash(foot, _vel(), 0.12); _punch(-24.0); _shake(0.10)
 			if good: over.glint(foot + Vector3(0, 0.25, 0), 0.50, 0.16); fx.ghost(0.18)
 			if int(e.b) % 3 == 1: skier.do_trick(Vector3(0, 1 if randf() < 0.5 else -1, 0), 0.42); _blade(Vector3.UP, 1.5, 0.30)
 		"launch":
 			if e.power > 9.0:
-				skier.hop(); play("jump", -1.0, 0.82); fx.ring(foot, 3.0, 0.32, _forward(), 0.22); fx.burst(foot, 0.6); _punch(34.0); _shake(0.20)
+				skier.hop(); play("jump", -1.0, 0.82); fx.ring(foot, 3.0, 0.32, _forward(), 0.22); snow.splash(foot, _vel(), 0.45); _punch(34.0); _shake(0.20)
 				var air: float = e.beats
 				if air >= 2.0:
 					var turn: Vector3 = [Vector3(1, 0, 0), Vector3(0, 2, 0), Vector3(-1, 0, 0), Vector3(1, 1, 0)][int(e.b / 4) % 4]
@@ -208,26 +202,27 @@ func _event(e: Dictionary) -> void:
 		"land":
 			if e.slam > 0: _slam_land(e, foot)
 			elif e.impact > 7.0:
-				var f := clampf((e.impact - 7.0) / 28.0, 0.0, 1.0); skier.stomp(0.25 + f * 0.75); play("land", lerpf(-7.0, 1.0, f), lerpf(1.12, 0.88, f)); fx.ring(foot, lerpf(1.5, 4.2, f), lerpf(0.22, 0.34, f)); fx.burst(foot, 0.25 + f * 0.6); _shake(0.14 + f * 0.42); _punch(lerpf(12.0, 50.0, f))
-				if f > 0.7: freeze = 0.045; _shock(0.03); dim = 0.6; fx.debris(foot, 14, 7.0); play("slam", -5.0, 1.12); _impact(2); fx.ring(foot, 6.0, 0.42, Vector3.UP, 0.14, 0.04); over.strike(foot + Vector3(0, 0.3, 0), 0.8)
-			elif e.impact > 2.5: skier.kick(Skier.SQUASH, -3.0); play("land", -13.0, 1.25)
-		"scrape": scrape_t = 0.12
-		"bonk": play("land", 0.0, 1.3); fx.debris(mid + Vector3(e.side * 0.5, 0, 0), 8, 5.0); fx.ring(mid, 1.8, 0.2, Vector3(e.side, 0, 0)); _shake(0.4)
-		"close": play("close", -5.0); over.slit(mid, -e.side); aberr = maxf(aberr, 0.006); _punch(10.0)
+				var f := clampf((e.impact - 7.0) / 28.0, 0.0, 1.0); skier.stomp(0.25 + f * 0.75); play("land", lerpf(-7.0, 1.0, f), lerpf(1.12, 0.88, f)); fx.ring(foot, lerpf(1.5, 4.2, f), lerpf(0.22, 0.34, f)); snow.splash(foot, _vel(), 0.18 + f * 0.62); _shake(0.14 + f * 0.42); _punch(lerpf(12.0, 50.0, f))
+				if f > 0.7: freeze = 0.045; _shock(0.03); dim = 0.6; play("slam", -5.0, 1.12); _impact(2); fx.ring(foot, 6.0, 0.42, Vector3.UP, 0.14, 0.04); over.strike(foot + Vector3(0, 0.3, 0), 0.8)
+			elif e.impact > 2.5: skier.kick(Skier.SQUASH, -3.0); play("land", -13.0, 1.25); snow.splash(foot, _vel(), 0.05)
+		"scrape": scrape_t = 0.12; skier.knock(Vector3(-sim.scraping * 2.2, 0.8, 0))
+		"bonk": play("land", 0.0, 1.3); skier.knock(Vector3(-e.side * 7.0, 2.0, 0)); fx.debris(mid + Vector3(e.side * 0.5, 0, 0), 8, 5.0); fx.ring(mid, 1.8, 0.2, Vector3(e.side, 0, 0)); _shake(0.4)
+		"close": play("close", -5.0); skier.knock(Vector3(-e.side * 3.5, 0, 0)); over.slit(mid, -e.side); aberr = maxf(aberr, 0.006); _punch(10.0)
 		"snowman":
 			flat += 1; var nd: Node3D = world.props.get(e.i); if nd: nd.visible = false
-			var at := Vector3(e.ox, e.y + 0.9, -e.s); play("burst", 0.0); fx.burst(at, 0.8); fx.debris(at, 22, 8.0); _shake(0.2); _punch(14.0)
-		"pad": play("pad", -2.0); fx.ring(mid, 3.4, 0.36, _forward(), 0.20); fx.ring(mid, 5.4, 0.50, _forward(), 0.12, 0.06); fx.ghost(0.3); over.glint(mid, 0.8, 0.18); _punch(75.0); aberr = 0.014; _shock(0.03); dim = 0.4; _shake(0.25)
+			var at := Vector3(e.ox, e.y + 0.9, -e.s); play("burst", 0.0); snow.splash(at, _vel(), 0.7); fx.debris(at, 22, 8.0); _shake(0.2); _punch(14.0)
+		"pad": play("pad", -2.0); skier.knock(Vector3(0, 1.0, 6.0)); fx.ring(mid, 3.4, 0.36, _forward(), 0.20); fx.ring(mid, 5.4, 0.50, _forward(), 0.12, 0.06); fx.ghost(0.3); over.glint(mid, 0.8, 0.18); _punch(75.0); aberr = 0.014; _shock(0.03); dim = 0.4; _shake(0.25)
 		"gate": play("close", -11.0, 1.2)
 		"finish": play("slam", -5.0, 1.1); fx.ring(mid, 7.0, 0.7, _forward(), 0.14); over.glint(mid, 1.3, 0.4); _punch(40.0)
 		"die": _die(e, foot)
 
 var hist_slam := Vector3.ZERO
+func _vel() -> Vector3: return Vector3(sim.vx, track.grade(sim.s) * sim.speed, -sim.speed)
 func _slam_land(e: Dictionary, foot: Vector3) -> void:
 	duck = 1.0; var good := _beat_hit(e.b); skier.stomp(1.0); skier.flash = 1.0; play("slam", 2.0, 1.0 if good else 1.08); _impact(1)
 	freeze = 0.075 if good else 0.06; _shock(0.055); aberr = 0.016; dim = 1.0; _shake(0.9); _punch(100.0)
 	fx.beam(hist_slam + (foot - hist_slam) * 0.05 + Vector3(0, 2.5, 0), foot, 1.5, 0.22); fx.ring(foot, 5.0, 0.30, Vector3.UP, 0.42); fx.ring(foot, 8.5, 0.46, Vector3.UP, 0.16, 0.05); fx.ring(foot + Vector3(0, 0.8, 0), 3.2, 0.22, cam.global_position - foot, 0.22, 0.02)
-	fx.burst(foot, 1.0); fx.debris(foot, 34, 10.0); over.strike(foot + Vector3(0, 0.35, 0), 1.5, 0.20)
+	snow.splash(foot, _vel(), 1.0); fx.debris(foot, 14, 10.0); over.strike(foot + Vector3(0, 0.35, 0), 1.5, 0.20)
 	if good: over.glint(foot + Vector3(0, 0.5, 0), 1.5, 0.15)
 
 func _die(e: Dictionary, foot: Vector3) -> void:
@@ -237,14 +232,14 @@ func _die(e: Dictionary, foot: Vector3) -> void:
 	if hud.joke: var pool: Array = JOKES.any + JOKES[e.why] + JOKES[e.why]; hud.msg = pool[randi() % pool.size()]
 	hud.show_mode("dead"); play("hit", 1.0 if not fall else -12.0); aberr = 0.018; skier.flash = 1.0
 	if fall: _punch(-30.0); return
-	_shake(1.0); freeze = 0.10; _impact(1); _shock(0.05); dim = 0.9; _punch(-60.0); skier.stomp(0.9); fx.ring(foot + Vector3(0, 0.8, 0), 4.6, 0.32, cam.global_position - foot, 0.4); fx.burst(foot, 1.0); fx.debris(foot + Vector3(0, 0.8, 0), 30, 9.0); over.strike(foot + Vector3(0, 0.8, 0), 1.3, 0.2)
+	_shake(1.0); freeze = 0.10; _impact(1); _shock(0.05); dim = 0.9; _punch(-60.0); skier.stomp(0.9); fx.ring(foot + Vector3(0, 0.8, 0), 4.6, 0.32, cam.global_position - foot, 0.4); snow.splash(foot, _vel() * 0.6, 1.0); fx.debris(foot + Vector3(0, 0.8, 0), 30, 9.0); over.strike(foot + Vector3(0, 0.8, 0), 1.3, 0.2)
 
 func _tumble(dt: float) -> void:   # thrown, bounces, comes to rest in its own plume
 	if freeze > 0.0: freeze -= dt; return
 	dead_v.y -= 34.0 * dt; dead_p += dead_v * dt; var g := track.surface(-dead_p.z, dead_p.x)
-	if dead_why != "fall" and dead_p.y < g: dead_p.y = g; if dead_v.y < -4.0: fx.burst(dead_p, 0.5); skier.stomp(0.6); play("land", -8.0)
+	if dead_why != "fall" and dead_p.y < g: dead_p.y = g; if dead_v.y < -4.0: snow.splash(dead_p, dead_v * 0.7, 0.45); skier.stomp(0.6); play("land", -8.0)
 	if dead_why != "fall" and dead_p.y <= g: dead_v = Vector3(dead_v.x * 0.5, absf(dead_v.y) * 0.38, dead_v.z * 0.5); dead_spin *= 0.45
-	skier.position = dead_p; skier.rotation += dead_spin * dt; skier.animate(dt, "dead", 0.0, false, 0.0, song / track.spb); shadow.visible = false; spray.amount_ratio = 0.0; spray.emitting = false
+	skier.position = dead_p; skier.rotation += dead_spin * dt; skier.animate(dt, "dead", 0.0, false, 0.0, song / track.spb); shadow.visible = false; snow.tick(dt)
 
 # ------------------------------------------------------------------ presentation
 func _remember() -> void:
@@ -267,39 +262,31 @@ func _place(dt: float) -> void:
 	elif sim.slam > 1: st = "slamside"; steer = 1.0 if sim.slam == 3 else -1.0
 	elif not sim.grounded: st = "glide" if sim.gliding else ("dive" if sim.diving else "air"); pitch += clampf(rel * 0.006, -0.25, 0.25)
 	else: pitch = clampf(atan2(track.surface(s + 0.9, p.x) - track.surface(s - 0.9, p.x), 1.8), pitch - 0.3, pitch + 0.75)
-	var yaw := -atan2(sim.vx, maxf(12.0, sim.speed)) * 0.9 if st != "title" else 0.0
-	var tgt := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
+	drift = lerpf(drift, sim.vx, 1.0 - exp(-24.0 * dt)) if dt > 0.0 else sim.vx; var yaw := -atan2(drift, maxf(12.0, sim.speed)) * 0.9 if st != "title" else 0.0
+	var cross := atan2(track.surface(s, p.x + 0.45) - track.surface(s, p.x - 0.45), 0.9) if st == "ride" else 0.0   # both skis flat on the snow, also on banked turns
+	var bump := clampf((track.profile(s + 0.9) + track.profile(s - 0.9) - 2.0 * track.profile(s)) / 0.81 * sim.speed * sim.speed, -70.0, 70.0) if st == "ride" else 0.0
+	var tgt := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.BACK, cross)
 	skier.basis = Basis(skier.basis.orthonormalized().get_rotation_quaternion().slerp(tgt.get_rotation_quaternion(), 1.0 - exp(-22.0 * dt))) if dt > 0.0 else tgt
 	skier.scale = Vector3.ONE * SIZE
-	var show := freeze <= 0.0; skier.animate(dt if show else dt * 0.05, st, steer, hard, -rel, song / track.spb)
+	var show := freeze <= 0.0; skier.animate(dt if show else dt * 0.05, st, steer, hard, -rel, song / track.spb, drift / SkiSim.TURN_HARD, bump)
 	ghost_t -= dt
 	if mode == "play" and (sim.slam or sim.diving) and ghost_t <= 0.0: fx.ghost(0.20); ghost_t = 0.035
 	skier.mat.set_shader_parameter("fill", lerpf(0.14, 0.34, maxf(world.sky_now.get("night", 0.0), track.weight(Track.CAVE, s))))
 	skier.visible = not sim.ghost() or mode != "play" or fposmod(song * 9.0, 1.0) < 0.72
-	# shadow marker, trail, spray
-	var hgt := p.y - track.surface(s, p.x); shadow.visible = hgt > 0.25 and not track.in_gap(s); var ss := clampf(1.25 - hgt * 0.05, 0.6, 1.25)
-	shadow.global_transform = Transform3D((Basis(Vector3.RIGHT, atan(gr))).scaled(Vector3(ss, 1, ss * 1.3)), Vector3(p.x, track.surface(s, p.x) + 0.10, -s))
-	var carving := sim.grounded and mode == "play"; var eff := clampf(absf(sim.vx) / 24.0, 0.0, 1.0) * (1.6 if hard else 0.8)
-	spray.emitting = carving; spray.amount_ratio = clampf(0.12 + eff, 0.0, 1.0); spray.global_position = p + Vector3(0, 0.05, 1.0); (spray.process_material as ParticleProcessMaterial).direction = Vector3(-signf(sim.vx) * eff * 1.5, 0.7, 0.8)
-	fx.dust.emitting = mode == "play" and carving and (hard and steer != 0.0 or scrape_t > 0.0); fx.dust.global_position = p + Vector3(-steer * 0.45, 0.1, 0.4); (fx.dust.process_material as ParticleProcessMaterial).direction = Vector3(-steer * 1.5, 0.7, 0.7)
+	# shadow marker, snow, tracks
+	var hgt := p.y - track.surface(s, p.x); shadow.visible = not track.in_gap(s); var ss := clampf(1.25 - hgt * 0.05, 0.6, 1.25)
+	var low := 1.0 - clampf(hgt * 2.5, 0.0, 1.0); (shadow.material_override as StandardMaterial3D).albedo_color.a = lerpf(0.75, 0.62, low)   # in the air it marks where you land, on the snow it is the dark right under you
+	shadow.global_transform = Transform3D(Basis(Vector3.RIGHT, atan(gr)).scaled(Vector3(ss, 1, ss * 1.3)) if low <= 0.0 else skier.basis.orthonormalized() * Basis.from_scale(Vector3(0.85, 1, 1.25)), Vector3(p.x, track.surface(s, p.x) + lerpf(0.10, 0.035, low), -s))
+	# snow comes off the working edge: outwards, up, and still carrying most of our speed (or it would be gone in a blink)
+	var carving := sim.grounded and mode == "play"; var c := skier.turn; var eff := clampf(absf(c), 0.0, 1.0); var on := carving and skier.air < 0.5; var at := skier.edge_point()
+	var powder := 1.0 - 0.75 * track.weight(Track.CAVE, s); var load_ := clampf((eff - 0.10) * 1.35, 0.0, 1.0) * lerpf(0.86, 1.0, skier.pressed) * lerpf(0.55, 1.0, powder)   # hard ice in the cave gives little
+	if show: snow.wind = Weather.BLOW * (1.0 + float(world.sky_now.get("wind", 0.0)) * 15.0) * 0.5 * powder; snow.carve(dt, at + skier.basis.orthonormalized() * Vector3(0, 0.02, 0.35), -signf(c), load_ if on else 0.0, Vector3(sim.vx, gr * sim.speed, -sim.speed)); snow.tick(dt)
+	eff *= 1.6 if hard else 0.8
 	scrape_t -= dt
 	if scrape_t > 0.0 and randf() < dt * 24.0: fx.debris(p + Vector3(sim.scraping * 0.5, 0.6, 0), 2, 4.0); _shake(0.10)
 	var lin := func(x: float) -> float: return linear_to_db(maxf(0.0001, x))
 	carve.volume_db = lin.call((0.05 + eff * 0.30 + (0.5 if scrape_t > 0.0 else 0.0)) if carving else 0.0); carve.pitch_scale = 0.9 + eff * 0.3; wind.volume_db = lin.call(clampf(sim.speed / 42.0, 0, 1) * (0.10 if sim.grounded else 0.22)) if mode == "play" else -60.0
-	_draw_trail(p, s, carving)
-
-func _draw_trail(p: Vector3, s: float, on: bool) -> void:
-	if mode == "play" and (trail_pts.is_empty() or s - trail_pts[-1][1] > 0.7): trail_pts.append([p.x, s, on]); if trail_pts.size() > 70: trail_pts.pop_front()
-	trail.clear_surfaces(); if trail_pts.size() < 3: return
-	trail.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in range(1, trail_pts.size()):
-		var a: Array = trail_pts[i - 1]; var b: Array = trail_pts[i]; if not (a[2] and b[2]): continue
-		var al := i / float(trail_pts.size()) * 0.55; var wd := 0.055 + absf(b[0] - a[0]) * 0.12
-		for e in [-0.2, 0.2]:
-			var q := [world.pos(a[1], a[0] + e - wd, 0.03), world.pos(a[1], a[0] + e + wd, 0.03), world.pos(b[1], b[0] + e - wd, 0.03), world.pos(b[1], b[0] + e + wd, 0.03)]
-			for k in [0, 2, 1, 1, 2, 3]: trail.surface_set_normal(Vector3.UP); trail.surface_set_color(Color(0.36, 0.50, 0.78, al)); trail.surface_add_vertex(q[k])
-	trail.surface_set_normal(Vector3.UP); trail.surface_set_color(Color(0, 0, 0, 0)); for k in 3: trail.surface_add_vertex(world.pos(s, p.x))
-	trail.surface_end()
+	if mode == "play" and show: snow.press(s, skier.skis[0].global_position.x, skier.skis[1].global_position.x, c, on and hgt < 0.12)
 
 func _title_cam() -> Array:
 	var p := skier.position; var a := sin(hud.t * 0.16) * 0.10 - 0.30; return [p + Vector3(sin(a) * 8.6, 1.55, cos(a) * 8.6), p + Vector3(-1.9, 1.95, -6.0)]   # behind them, looking down the whole valley
@@ -315,8 +302,8 @@ func _camera(dt: float) -> void:
 		var ground := track.surface(sc, clampf(p.x, track.center(sc) - w, track.center(sc) + w)); cam_h = lerpf(cam_h, hgt, 1.0 - exp(-(16.0 if sim.slam else 9.0) * dt))
 		var ahead := s + 15.0; var mid := lerpf(p.x, track.center(sc), 0.12)
 		var roof := lerpf(9999.0, track.floor_y(sc) + 13.5, smoothstep(0.3, 0.7, track.weight(Track.CAVE, sc)))
-		want = Vector3(clampf(mid, track.center(sc) - w, track.center(sc) + w), maxf(minf(ground + 1.75 + cam_h * 0.88, roof), ground + 1.2), -(s - back - cam_h * 0.10))
-		look = Vector3(lerpf(p.x, track.center(ahead), 0.42), lerpf(track.floor_y(ahead) + 1.8, p.y + 0.9, 0.60), -ahead)
+		want = Vector3(clampf(mid, track.center(sc) - w, track.center(sc) + w), maxf(minf(ground + 2.45 + cam_h * 0.86, roof), ground + 1.2), -(s - back - cam_h * 0.10))
+		look = Vector3(lerpf(p.x, track.center(ahead), 0.42), lerpf(track.floor_y(ahead) + 1.6, p.y + 0.75, 0.62), -ahead)
 		if mode == "dead": want = cam_pos.lerp(p + Vector3(0, 2.8, 6.0), 0.5); want.y = maxf(want.y, track.surface(-want.z, clampf(want.x, track.center(-want.z) - 3, track.center(-want.z) + 3)) + 1.6); look = p + Vector3(0, 0.6, 0)
 		var fx := 1.0 - exp(-13.0 * dt); var fy := 1.0 - exp(-22.0 * dt); if mode == "dead": fx = 1.0 - exp(-5.0 * dt); fy = fx
 		if title_f > 0.0 and mode == "play": title_f = maxf(0.0, title_f - dt * 2.1); var e := 1.0 - pow(title_f, 3.0); fx = maxf(0.02, e * e); fy = fx; cam_pos.z = lerpf(cam_pos.z, want.z, e)

@@ -2,12 +2,15 @@ shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_schlick_ggx, shadows_disabled;   // never lost in the shade, so you can always see yourself
 uniform vec3 color : source_color = vec3(1.0, 0.33, 0.05);
 uniform vec2 bend = vec2(0.0);      // metres the top leans over (x sideways, y forwards/back)
+uniform vec2 curl = vec2(0.0);      // the middle swings one way while the head swings the other
+uniform vec2 ripple = vec2(0.0);    // how strong, how long ago: a bulge that runs up the body after a hit
 uniform float squash = 1.0; uniform float height = 0.98; uniform float fill = 0.05;
 uniform vec3 flash : source_color = vec3(1.0); uniform float flash_amt = 0.0;
 void vertex() {
 	float t = clamp(VERTEX.y / height, 0.0, 1.0); float w = 1.0 / sqrt(max(squash, 0.2));
 	VERTEX.xz *= w * mix(1.0 + (1.0 - squash) * 0.35, 1.0, t);     // weight sinks towards the feet
-	VERTEX.y *= squash;
+	VERTEX.xz *= 1.0 + ripple.x * sin(t * 7.5 - ripple.y * 34.0) * smoothstep(0.0, 0.25, t + 0.1);
+	VERTEX.y *= squash; VERTEX.xz += curl * sin(t * 4.4) * smoothstep(0.0, 0.3, t);
 	VERTEX.xz += bend * t * t; NORMAL = normalize(vec3(NORMAL.x, NORMAL.y - dot(bend, NORMAL.xz) * 2.0 * t / height, NORMAL.z));
 }
 void fragment() {

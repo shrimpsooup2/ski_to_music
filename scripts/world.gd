@@ -97,6 +97,15 @@ func outside(s: float, side: float, d: float) -> Vector2:   ## (extra x, height 
 		y += w * h
 	return Vector2(d, _shoulder(y + _nz(s * 0.045, d * 0.05 + side * 7.0) * minf(d, 40.0) * 0.11, d, exposed(s)))
 
+func in_sun(p: Vector3, sun: Vector3) -> bool:   ## can this spot see the sun past the walls of the valley?
+	if track.weight(Track.CAVE, -p.z) > 0.6: return false
+	var d := 2.0
+	while d < 110.0:
+		var q := p + sun * d; var s := clampf(-q.z, 0.0, track.length - 1.0); var o := q.x - track.center(s); var out := absf(o) - track.half(s)
+		if q.y < track.floor_y(s) + (outside(s, signf(o), out).y if out > 0.0 else 0.0): return false
+		d *= 1.32
+	return true
+
 func _terrain() -> void:
 	# rows line up exactly with ramp lips and crevasse edges so they stay razor sharp
 	var rows: Array[float] = []
