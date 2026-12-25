@@ -20,6 +20,7 @@ var cam := Camera3D.new(); var fx := Fx.new(); var over := Overlay.new(); var hu
 var duck := 0.0   ## the song steps back for a moment when you slam
 var music := AudioStreamPlayer.new(); var sfx := {}; var carve := AudioStreamPlayer.new(); var wind := AudioStreamPlayer.new()
 var level: Level; var tune: AudioStream; var result := {}; var began := 0.0      ## set level before adding this to the tree
+var pace := 0.0; var rush := 0.0      ## pace: the speed you are used to by now. rush: how much faster (or slower, below 0) it just got
 var near := false; var nearness := 0.0                                        ## camera close to the rider, for the customize page
 ## load, title (standing at the top), play, dead, pause, win, edit (standing still anywhere on the course)
 var mode := "load":
@@ -83,7 +84,7 @@ func _wipe() -> void:
 func _go(beat: float, ghost: bool) -> void:
 	from_beat = beat; song = beat * track.spb; sim.reset(beat); sim.ghost_until = beat + 4.0 if ghost else -1.0; bot.reset(beat)
 	if not use_bot: sim._prev = _keys()          # the key that started this is not a jump
-	mode = "play"; _wipe()
+	mode = "play"; _wipe(); pace = sim.speed; rush = 0.0
 	if tune: music.stream = tune; music.pitch_scale = 1.0; music.play(song)
 	else: hud.say("no song yet, see readme" if level.source == Level.MAIN else "no song yet")
 	for p in [carve, wind]: if not p.playing: p.play()
@@ -151,6 +152,7 @@ func _process(dt: float) -> void:
 	groove = move_toward(groove, minf(1.0, streak / 8.0), dt)
 	if mode == "dead": _tumble(dt)
 	else: _place(dt)
+	pace = lerpf(pace, sim.speed, 1.0 - exp(-2.2 * dt)); rush = lerpf(rush, clampf((sim.speed - pace) / 8.0, -1.0, 1.0) if mode == "play" else 0.0, 1.0 - exp(-14.0 * dt))
 	_camera(dt if mode != "edit" else 10.0); world.update(beat, cam.global_position, sim.s, pulse, 1.0 - dim * (0.35 if soft else 0.82)); _fx(dt, pulse); _tips(beat)
 	over.focus = cam.unproject_position(cam.global_position - cam.global_basis.z * 50.0); var mv := skier.position - last_p; last_p = skier.position
 	if mv.length() > 8.0: mv = Vector3.ZERO
@@ -293,7 +295,7 @@ func _place(dt: float) -> void:
 	scrape_t -= dt
 	if scrape_t > 0.0 and randf() < dt * 24.0: fx.debris(p + Vector3(sim.scraping * 0.5, 0.6, 0), 2, 4.0); _shake(0.10)
 	var lin := func(x: float) -> float: return linear_to_db(maxf(0.0001, x))
-	carve.volume_db = lin.call((0.05 + eff * 0.30 + (0.5 if scrape_t > 0.0 else 0.0)) if carving else 0.0); carve.pitch_scale = 0.9 + eff * 0.3; wind.volume_db = lin.call(clampf(sim.speed / 42.0, 0, 1) * (0.10 if sim.grounded else 0.22)) if mode == "play" else -60.0
+	carve.volume_db = lin.call((0.05 + eff * 0.30 + (0.5 if scrape_t > 0.0 else 0.0)) if carving else 0.0); carve.pitch_scale = 0.9 + eff * 0.3; wind.pitch_scale = clampf(0.55 + sim.speed * 0.011 + rush * 0.25, 0.5, 1.6); wind.volume_db = lin.call(clampf(sim.speed / 42.0, 0, 1.3) * (0.10 if sim.grounded else 0.22) * (1.0 + maxf(0.0, rush) * 1.8)) if mode == "play" else -60.0
 	if mode == "play" and show: snow.press(s, skier.skis[0].global_position.x, skier.skis[1].global_position.x, c, on and hgt < 0.12)
 
 func _title_cam() -> Array:   # behind them, looking down the whole valley. On the customize page it comes round to the side
@@ -301,7 +303,7 @@ func _title_cam() -> Array:   # behind them, looking down the whole valley. On t
 	return [p + Vector3(sin(a) * r, lerpf(1.55, 1.25, k), cos(a) * r), (p + Vector3(-1.9, 1.95, -6.0)).lerp(p + Vector3(0, 0.75, 0) - side * 0.95, k)]
 
 func _camera(dt: float) -> void:
-	var p := skier.position; var s := -p.z; var want: Vector3; var look: Vector3; var back := 5.4
+	var p := skier.position; var s := -p.z; var want: Vector3; var look: Vector3; var back := 5.4 + (rush * 0.8 if mode == "play" else 0.0)      # speeding up pulls you away from the camera, braking lets it catch up
 	if mode == "title" or mode == "win":
 		nearness = move_toward(nearness, 1.0 if near else 0.0, dt * 1.6); var c := _title_cam(); want = c[0]; look = c[1]
 		if mode == "win": var a := 0.6 + end_t * 0.25; want = p + Vector3(sin(a) * 5.2, 1.9, -cos(a) * 5.2); look = p + Vector3(0, 1.5, 0) + Vector3(cos(a), 0, sin(a)) * 1.35
@@ -324,13 +326,13 @@ func _camera(dt: float) -> void:
 	trauma = maxf(0.0, trauma - dt * 3.0); var q := trauma * trauma; var n := Time.get_ticks_msec() * 0.001 if not movie else song
 	cam.rotate_object_local(Vector3.BACK, cam_roll + q * 0.055 * sin(n * 91.0)); cam.h_offset = q * 0.34 * sin(n * 113.0 + 1.0); cam.v_offset = q * 0.34 * sin(n * 97.0 + 2.0) - (2.1 if mode == "edit" else 0.0)      # the editor covers the lower half
 	punch_v += (-punch * 520.0 - punch_v * 26.0) * minf(dt, 0.02); punch += punch_v * minf(dt, 0.02); punch = clampf(punch, -12.0, 16.0)
-	cam.fov = (42.0 if mode in ["title", "win"] else lerpf(74.0, 42.0, pow(title_f, 2.0) if mode == "play" else 0.0) + clampf((sim.speed - 30.0) * 0.55, -4.0, 9.0) + cam_h * 0.35) + punch
+	cam.fov = (42.0 if mode in ["title", "win"] else lerpf(74.0, 42.0, pow(title_f, 2.0) if mode == "play" else 0.0) + clampf((sim.speed - 32.0) * 0.48, -4.0, 11.0) + rush * (12.0 if rush > 0.0 else 9.0) + cam_h * 0.35) + punch; cam.fov = minf(cam.fov, 102.0)
 
 func _fx(dt: float, pulse: float) -> void:
 	shock += dt * 3.2; shock_amp = maxf(0.0, shock_amp - dt * 0.20); aberr = lerpf(aberr, 0.0, 1.0 - exp(-10.0 * dt))
-	var play_on := mode == "play"; var fast := clampf((sim.speed - 38.0) / 10.0, 0.0, 1.0) if play_on else 0.0; var diving := play_on and (sim.slam != 0 or sim.diving)
+	var play_on := mode == "play"; var fast := clampf((sim.speed - 32.0) / 24.0, 0.0, 1.0) if play_on else 0.0; var gain := maxf(0.0, rush) if play_on else 0.0; var diving := play_on and (sim.slam != 0 or sim.diving)
 	plunge = move_toward(plunge, 1.0 if diving else 0.0, dt * (16.0 if diving else 9.0)); dim = maxf(plunge * 0.45, dim - dt * (1.6 if dim > 0.8 else 4.2))
-	over.lines = lerpf(over.lines, clampf(fast * 0.18 + plunge * 0.85 + (0.4 if play_on and not sim.grounded and sim.vy < -25.0 else 0.0), 0.0, 1.0) if play_on else 0.0, 1.0 - exp(-16.0 * dt))
+	over.lines = lerpf(over.lines, clampf(fast * 0.20 + gain * 0.50 + plunge * 0.85 + (0.4 if play_on and not sim.grounded and sim.vy < -25.0 else 0.0), 0.0, 1.0) if play_on else 0.0, 1.0 - exp(-16.0 * dt))
 	var show := 0
 	if imp > 0.0:
 		imp += dt; var f := imp / 0.034
@@ -340,7 +342,7 @@ func _fx(dt: float, pulse: float) -> void:
 	if soft: show = 0
 	skier.mat.set_shader_parameter("flash", Color(1.0, 0.05, 0.0) if show else Color(1.0, 0.62, 0.28)); if show: skier.mat.set_shader_parameter("flash_amt", 1.0)
 	var vs := get_viewport().get_visible_rect().size; var c := cam.unproject_position(skier.position + Vector3(0, 0.8, 0)) / vs; var k := 0.35 if soft else 1.0
-	var u := {"impact": show, "seed": floorf(imp * 60.0) + float(moves), "accent": accent, "focus": c, "aspect": vs.x / vs.y, "aberr": aberr * k, "blur": fast * 0.045 + plunge * 0.12 + maxf(0.0, punch) * 0.006 if play_on else 0.0,
+	var u := {"impact": show, "seed": floorf(imp * 60.0) + float(moves), "accent": accent, "focus": c, "aspect": vs.x / vs.y, "aberr": (aberr + gain * 0.010 + fast * 0.0012) * k, "blur": 0.012 + fast * 0.050 + gain * 0.10 + plunge * 0.12 + maxf(0.0, punch) * 0.006 if play_on else 0.0,
 		"shock_r": shock, "shock_a": shock_amp * k, "vig": 0.16 + plunge * 0.22, "dead": clampf(dead_t * 3.0 - 0.3, 0.0, 0.85) if mode == "dead" else 0.0}
 	for q in u: pm.set_shader_parameter(q, u[q])
 	# light shafts, when the sun is ahead of us and above the snow
