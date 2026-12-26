@@ -9,6 +9,7 @@ var col := VBoxContainer.new()        ## most pages are one column in the bottom
 func build() -> void: pass            ## override: put the page together
 func paint() -> void: pass            ## override: shading and loose text, behind the controls
 func cancel() -> void: app.back()     ## override: what esc does
+func working() -> bool: return false  ## override: true while building the page again would lose what it is doing
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; modulate.a = 0.0

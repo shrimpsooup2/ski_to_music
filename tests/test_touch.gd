@@ -33,7 +33,7 @@ func _run() -> void:
 	Profile.data = Profile.FRESH.duplicate(true); Profile.data.last = "main/first_tracks"; Profile.save(); root.size = PHONE
 	app = load("res://main.tscn").instantiate(); root.add_child(app); t = Touch.it
 	while app.screen == null: await process_frame
-	await frames(); await _switching(); await _menus(); await _riding(); await _hints(); await _rails(); _speed(); await _thumbs()
+	await frames(); await _switching(); await _menus(); await _making(); await _riding(); await _hints(); await _rails(); _speed(); await _thumbs()
 	app.queue_free(); await frames(3); ok("the window is as it was", is_equal_approx(root.content_scale_factor, 1.0) and Ui.M == Ui.MARGIN and Touch.it == null)
 	wipe(ROOT); print("PASS" if bad == 0 else "FAILED %d" % bad); quit(bad)
 
@@ -44,8 +44,8 @@ func _switching() -> void:
 	await tap(Vector2(700, 60)); await frames()
 	for s: Vector2i in [Vector2i(844, 390), Vector2i(844, 330), Vector2i(667, 375), Vector2i(568, 320), Vector2i(932, 430), Vector2i(1024, 768), Vector2i(390, 844), Vector2i(360, 640), Vector2i(768, 1024)]:
 		root.size = s; await frames(4); var out := []
-		for q in [["title"], ["gear"], ["settings"], ["levels"], ["pause"], ["editor"]]:
-			app.go(q[0]); await frames(4); var room := app.screen.get_viewport_rect()
+		for q in [["title"], ["gear"], ["settings"], ["levels"], ["pause"], ["editor"], ["make", {"dir": ProjectSettings.globalize_path(ROOT)}], ["make", {"dir": "", "song": "a song with a rather long name, the kind a download has.mp3", "was": 0}]]:
+			app.go(q[0], q[1] if q.size() > 1 else {}); await frames(4); var room := app.screen.get_viewport_rect()
 			for c: Control in app.screen.find_children("*", "Control", true, false): if (c is Item or c is Label) and c.is_visible_in_tree() and not c.get_parent().get_parent() is ScrollContainer and c.size.x > 0.0 and not (c is Label and c.text == ""): if not room.grow(0.5).encloses(c.get_global_rect()): out.append("%s: %s" % [q[0], c.title if c is Item else c.text])
 			for i in app.screen.items(): if i.size.y * Touch.css < 31.0: out.append("%s: %s is %.0f high" % [q[0], i.title, i.size.y * Touch.css])
 			app.game.near = false; app.trail.pop_back()
@@ -71,6 +71,18 @@ func _menus() -> void:
 	await tap(Vector2(24, 50)); ok("the arrow in the corner goes back", page() == "title"); await wait(0.25)
 	await tap(on_screen(line("editor"))); await wait(0.25); down(9, Vector2(500, 200)); await frames(); drag(9, Vector2(400, 200)); await frames(); up(9, Vector2(400, 200)); await frames(); ok("the editor follows a finger", page() == "editor" and app.screen.beat > 4.0)
 	await tap(Vector2(500, 120)); ok("a tap rides from there", app.game.mode == "play" and app.home == "editor"); app.game.pause(); await frames(3); app.leave(); await frames(3); await tap(Vector2(24, 50)); ok("and out again", page() == "title")
+
+func _making() -> void:
+	var dir := ProjectSettings.globalize_path(ROOT); app.go("make", {"dir": dir}); await wait(0.25)
+	await tap(Vector2(24, 50)); ok("the arrow in the corner leaves the folders", page() == "title"); await wait(0.25)
+	app.go("make", {"dir": dir, "song": dir.path_join("a.mp3"), "was": 0}); await wait(0.25)
+	var screen: MakeScreen = app.screen; var held := Semaphore.new()      # a map that takes as long as we like
+	screen.maker = Maker.new(); screen.job = Thread.new(); screen.job.start(func() -> Dictionary: held.wait(); return {"ok": false, "why": "stopped"})
+	var k := InputEventKey.new(); k.physical_keycode = KEY_S; k.keycode = KEY_S; k.pressed = true; send(k); await frames(4); await tap(Vector2(700, 60)); await frames(4)
+	# If this fails: a touch or a key builds the page again, and the map being made is thrown away
+	ok("a map in the making survives a key and a finger", app.screen == screen and screen.job != null and Touch.on)
+	held.post(); while app.screen == screen: await process_frame
+	await wait(0.25); app.trail = [{"name": "title", "args": {}}]; app._show(app.trail[0]); await wait(0.25)
 
 ## On the open slope of first tracks, where nothing is in the way. Obstacles do not count here
 func ride(airborne := 0.0) -> void:

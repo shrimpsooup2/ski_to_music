@@ -143,13 +143,13 @@ func fit() -> void:
 	if is_equal_approx(k, 1.0) and is_equal_approx(m, Ui.M) and on == was: return
 	was = on; w.content_scale_factor = f; Ui.M = m
 	for q: Finger in fingers.values(): q.from *= k; q.at *= k; q.path = q.path.map(func(o): return [o[0], o[1] * k])
-	if app.screen and not app.busy: app.redo.call_deferred(app.trail[-1].args)
+	if app.screen and not app.busy and not app.screen.working(): app.redo.call_deferred(app.trail[-1].args)
 func _room(side: String) -> float: return float(room[side]) if room != null else 0.0
 func _tall() -> bool: return paper.size.x < paper.size.y
 func _corner() -> Vector2: return Vector2(paper.size.x - _room("right") / css, _room("top") / css)      # top right, inside the notch
 func _pause_at() -> Rect2: var c := _corner(); return Rect2(c.x - 76.0, 0, paper.size.x - c.x + 76.0, c.y + 76.0)
 func _back_at() -> Rect2: return Rect2(0, 0, Ui.M - 2.0, Ui.M + 48.0)
-func _has_back() -> bool: return app.screen is LevelsScreen or app.screen is EditorScreen      # the others have a line for it
+func _has_back() -> bool: return app.screen is LevelsScreen or app.screen is EditorScreen or app.screen is MakeScreen      # the others have a line for it, or no way to see it in a long list
 func _turn(at: Vector2, a: float) -> void:
 	var w := Ui.width(Ui.font(), "turn your phone", 21); var sb := StyleBoxFlat.new(); sb.bg_color = Color(Ui.INK, 0.5 * a); sb.set_corner_radius_all(22); sb.anti_aliasing_size = 1.0
 	paper.draw_style_box(sb, Rect2(at.x - w * 0.5 - 22, at.y - 22, w + 44, 44)); Ui.text(paper, Ui.font(), at + Vector2(0, 7), "turn your phone", 21, 0.9 * a, 0.5)

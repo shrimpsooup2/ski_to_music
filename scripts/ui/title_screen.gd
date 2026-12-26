@@ -2,8 +2,10 @@ class_name TitleScreen
 extends Screen
 
 func build() -> void:
-	head("ski to music", 84, 14.0)
+	var short := Touch.on and not OS.has_feature("web") and get_viewport_rect().size.y < 560.0      # off the web there are two more lines, under fingers they need the room of a big name
+	head("ski to music", 52 if short else 84, 8.0 if short else 14.0)
 	add(Item.make("play", play))
+	if not OS.has_feature("web"): add(Item.make("make a map", app.go.bind("make")))      # needs your files, so not in a browser
 	add(Item.make("customize", app.go.bind("gear")))
 	add(Item.make("editor", app.go.bind("editor")))
 	add(Item.make("online", app.go.bind("levels", {"tab": Level.ONLINE})))

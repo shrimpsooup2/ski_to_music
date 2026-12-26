@@ -11,6 +11,12 @@ static func font(weight := 400, tracking := 0) -> FontVariation:
 		var v := FontVariation.new(); v.base_font = preload("res://assets/fonts/Outfit.ttf"); v.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): weight}; v.spacing_glyph = tracking; _fonts[k] = v
 	return _fonts[k]
 static func width(f: Font, s: String, px: int) -> float: return f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+## s, or as much of its start as fits in w with dots after it
+static func fit(f: Font, s: String, px: int, w: float) -> String:
+	if width(f, s, px) <= w: return s
+	var n := s.length()
+	while n > 0 and width(f, s.left(n) + "...", px) > w: n -= 1
+	return s.left(n).strip_edges() + "..."
 static func text(on: CanvasItem, f: Font, at: Vector2, s: String, px: int, a := 1.0, align := 0.0) -> void:   # align: 0 left, 0.5 centred, 1 right
 	on.draw_string(f, Vector2(at.x - width(f, s, px) * align, at.y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(1, 1, 1, a))
 static func shade(on: CanvasItem, r: Rect2, a0: float, a1: float, across := false) -> void:   # soft gradient so white type reads on snow without outlines
