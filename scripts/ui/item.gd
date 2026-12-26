@@ -42,9 +42,10 @@ func _draw() -> void:
 	var e := 1.0 - pow(1.0 - on, 3.0); var y := size.y * 0.5; var x := 16.0 * e; var base := y + px * 0.35; var a := lerpf(0.42 if faint else 0.66, 1.0, e)
 	draw_rect(Rect2(0, y - px * 0.36 * e, 3, px * 0.72 * e), Color(1, 1, 1, e))
 	if piste != "": Ui.dot(self, Vector2(x + 7, y), piste, lerpf(0.8, 1.0, e)); x += 28.0
-	Ui.text(self, Ui.font(), Vector2(x, base), title, px, a)
-	if value == "": return
 	var small := roundi(px * 0.74); var right := size.x if dots.is_empty() else wide
+	var room := right - x - (0.0 if value == "" else (span + 16.0 if turns else Ui.width(Ui.font(), value, small) + 16.0))
+	Ui.text(self, Ui.font(), Vector2(x, base), Ui.fit(Ui.font(), title, px, room), px, a)
+	if value == "": return
 	if Touch.on: e = maxf(e, 0.8)      # what can be tapped has to be there
 	if e > 0.0: for i in dots.size():
 		var c := Vector2(wide + 28.0 + i * gap, y); var mine := i == at; draw_circle(c, 6.0 if mine else 5.0, Color(dots[i], e * (1.0 if mine else 0.85)), true, -1.0, true)

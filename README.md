@@ -53,6 +53,19 @@ How all of it behaves is in `scripts/track.gd` (the land) and `scripts/sim.gd`, 
 
 A level is one JSON file in `levels`, and `levels/main.json` lists the built-in ones in order. `id`, `title`, `artist`, `author` and `piste` (green, blue, red or black: how hard it is) say what it is, the rest is the course. `opening` is for songs that start quietly: how many beats the camera takes from the title to the ride. `black_snow.json`, `new_moves.json` and `shiawase.json` are written by the `tools/make_*.py` of the same name, where each line is a move on a beat; `first_tracks.json` is a shorter, easier one written by hand. Everything is `[beat, value]`: `speed`, `grade` (steepness), `width` (half width in metres), `center` (where the corridor goes), `walls` (forest, canyon, cave, ridge), `sections` (checkpoints, and the time of day and weather for that part) `energy` (how hard the world pumps) and `events` (kicker, gap, log, rock, tree, fin, arch, pillar, roll, pad, snowman, gate). `do` is what the autopilot presses, used to prove the level can be finished.
 
+### From your own song
+
+**make a map** on the title page (not in the browser version) turns an .mp3 into a level under yours. Pick the file, then how hard. The game listens for the tempo and the loud parts, writes a course, and has the autopilot ride it, taking out whatever it cannot get past. It works best with a steady beat, takes songs from half a minute to 8 minutes, and can need a few minutes for long songs on the harder pistes.
+
+| piste | obstacles land on | about how much there is to do |
+| --- | --- | --- |
+| green | whole bars | a key or a thing to steer round every 6 s |
+| blue | every 2 beats | every 3 s |
+| red | every beat | every 1.2 s |
+| black | every half beat | every 0.8 s |
+
+Making the same song again at another difficulty adds a second level beside the first. `scripts/data/song.gd` does the listening, `mapper.gd` writes the course (`TIERS` is what a difficulty changes), `prover.gd` rides it and `maker.gd` puts it together.
+
 ## How the game is put together
 
 ```
@@ -106,6 +119,7 @@ godot --headless -s tests/test_land.gd       # the rules of cliffs, halfpipes, b
 godot --headless -s tests/test_things.gd     # the rules of rails, rings, ice walls and everything that falls
 godot --headless -s tests/test_app.gd        # menus, levels, saves, drafts, online
 godot --headless -s tests/test_touch.gd      # the same with two thumbs, and pages that fit phones
+godot --headless -s tests/test_maker.gd      # making a level out of a song, at every difficulty
 godot --headless -s tests/sloppy.gd          # how forgiving it is with slow, mistimed input
 godot --headless -s tests/novice.gd          # how often a beginner crashes, part by part (add -- level=black_snow skill=0, 1 or 2)
 ```

@@ -18,6 +18,7 @@ const ACCENT := {"bluehour": Color(0.25, 0.55, 1.0), "dawn": Color(1.0, 0.55, 0.
 var track: Track; var sim: SkiSim; var bot: SkiBot; var world := World.new(); var skier := Skier.new()
 var cam := Camera3D.new(); var fx := Fx.new(); var over := Overlay.new(); var hud := Hud.new(); var post := ColorRect.new(); var pm: ShaderMaterial
 var slow := 0.0; var shot := []   ## a slow opening: how many seconds, and where the camera stood
+var skip := 0.0   ## seconds of the song file before beat 0
 var duck := 0.0   ## the song steps back for a moment when you slam
 var music := AudioStreamPlayer.new(); var sfx := {}; var carve := AudioStreamPlayer.new(); var wind := AudioStreamPlayer.new(); var grind := AudioStreamPlayer.new()
 var level: Level; var tune: AudioStream; var result := {}; var began := 0.0      ## set level before adding this to the tree
@@ -43,7 +44,7 @@ func _ready() -> void:
 	var cl3 := CanvasLayer.new(); cl3.layer = 3; add_child(cl3); cl3.add_child(hud)
 	cam.far = 7000.0; cam.near = 0.12; cam.fov = 74.0; add_child(cam); cam.make_current(); over.cam = cam; add_child(world)
 	_audio()
-	track = Track.from(level.data); tune = level.song(); slow = level.data.get("opening", 0.0) * track.spb; sim = SkiSim.new(track); hud.title = level.title()
+	track = Track.from(level.data); tune = level.song(); skip = level.data.get("offset", 0.0); slow = level.data.get("opening", 0.0) * track.spb; sim = SkiSim.new(track); hud.title = level.title()
 	world.progress.connect(func(f): hud.load_f = f; hud.queue_redraw())
 	await get_tree().process_frame; await get_tree().process_frame
 	await world.build(track)
@@ -88,7 +89,7 @@ func _go(beat: float, ghost: bool) -> void:
 	from_beat = beat; song = beat * track.spb; sim.reset(beat); sim.ghost_until = beat + 4.0 if ghost else -1.0; bot.reset(beat)
 	if not use_bot: sim._prev = _keys()          # the key that started this is not a jump
 	mode = "play"; _wipe(); pace = sim.speed; rush = 0.0
-	if tune: music.stream = tune; music.pitch_scale = 1.0; music.play(song)
+	if tune: music.stream = tune; music.pitch_scale = 1.0; music.play(song + skip)
 	else: hud.say("no song yet, see readme" if level.source == Level.MAIN else "no song yet")
 	for p in [carve, wind, grind]: if not p.playing: p.play()
 	hud.fade = 0.0 if beat <= 0.0 else 0.8
@@ -122,7 +123,7 @@ func _keys() -> int:
 func _clock(dt: float) -> void:
 	song += dt
 	if movie or not music.playing: return
-	var heard := music.get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()
+	var heard := music.get_playback_position() - skip + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()
 	if heard < from_beat * track.spb + 0.05: return
 	var off := heard - song
 	if absf(off) > 0.12: song = maxf(song, heard)
