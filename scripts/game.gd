@@ -303,7 +303,7 @@ func _place(dt: float) -> void:
 	ghost_t -= dt
 	if mode == "play" and (sim.slam or sim.diving) and ghost_t <= 0.0: fx.ghost(0.20); ghost_t = 0.035
 	skier.mat.set_shader_parameter("fill", lerpf(0.14, 0.34, maxf(world.sky_now.get("night", 0.0), track.weight(Track.CAVE, s))) + 0.30 * nearness)      # a lamp of its own on the customize page, so that colors look like themselves
-	skier.visible = not sim.ghost() or mode != "play" or fposmod(song * 9.0, 1.0) < 0.72
+	skier.visible = sim.beat() >= sim.ghost_until or mode != "play" or fposmod(song * 9.0, 1.0) < 0.72
 	# shadow marker, snow, tracks
 	var hgt := p.y - track.surface(s, p.x); shadow.visible = not track.in_gap(s) and not track.in_hole(s, p.x); var ss := clampf(1.25 - hgt * 0.05, 0.6, 1.25)
 	var low := 1.0 - clampf(hgt * 2.5, 0.0, 1.0); (shadow.material_override as StandardMaterial3D).albedo_color.a = lerpf(0.75, 0.62, low)   # in the air it marks where you land, on the snow it is the dark right under you

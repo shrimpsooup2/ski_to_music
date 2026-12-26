@@ -5,6 +5,7 @@ func _init() -> void:
 	var lv := "shiawase"
 	for a in OS.get_cmdline_user_args(): if a.begins_with("level="): lv = a.substr(6)
 	var tr := Track.load_level("res://levels/%s.json" % lv)
+	for q in Level.open("res://levels/%s.json" % lv, Level.MAIN).problems: print("NOT A VALID LEVEL: ", q); quit(1); return
 	var bot := SkiBot.new(tr)
 	print("built %.0f m in %d ms, %d obstacles" % [tr.length, Time.get_ticks_msec() - t0, tr.obstacles.size()])
 	var bad := 0

@@ -42,4 +42,5 @@ func _init() -> void:
 	# a raised road
 	t = hill([{"b": 8, "t": "deck", "len": 8, "x": 0.0, "side": 1, "h": 2.6}]); ok("the high way is up there", near(ride(t, 12.0, [], 4.0).y - t.floor_y(t.dist(12)), 2.6, 0.1)); ok("the low way is not", near(ride(t, 12.0, [], -4.0).y - t.floor_y(t.dist(12)), 0.0, 0.1))
 	ok("you cannot steer up its side", ride(t, 14.0, [[11.0, S.R, 3.0]], -4.0).x < 0.5); var d := ride(t, 20.0, [], 4.0); ok("at its end you drop, and land", d.alive and lands(d).size() == 1 and lands(d)[0] > 16.4 and lands(d)[0] < 17.4)
+	t = hill([], {"walls": [[0, "ridge"]]}); ok("off the edge of a ridge", why(ride(t, 12.0, [[5.0, S.R, 6.0]])) in ["fall", "cliff"]); ok("but never after the finish", ride(t, 68.0, [[60.4, S.R | S.SHIFT, 7.0]], 0.0, 59.0).alive)
 	print("PASS" if bad == 0 else "FAILED %d" % bad); quit(bad)

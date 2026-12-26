@@ -60,7 +60,7 @@ func reset(beat: float) -> void:
 		if o.s1 < s: _oi += 1
 		o.hit = false
 
-func ghost() -> bool: return beat() < ghost_until
+func ghost() -> bool: return beat() < ghost_until or beat() > track.end_beat + 0.2      # and nothing takes a finished run away again
 func beat() -> float: return t / track.spb
 func height() -> float: return y - track.surface(s, x)
 
