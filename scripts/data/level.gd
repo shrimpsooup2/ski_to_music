@@ -27,7 +27,7 @@ const THINGS := {                                                          ## th
 	"hoop": {"x": [-0.9, 0.9, 0.0], "up": [1.0, 14.0, 4.0], "air": [1.0, 6.0, 2.0], "to": [0.0, 14.0, 4.0]},                 # a ring in the air. Throws you on, to arrive at height "to" exactly "air" beats later
 	"ice": {}, "drop": {"x": [-0.9, 0.9, 0.0], "lead": [1.0, 4.0, 2.0]}, "timber": {"side": [-1.0, 1.0, 1.0], "lead": [1.0, 4.0, 2.0]},      # a wall only a slam breaks. A block / a tree that comes down "lead" beats before you get there
 }
-const ABOUT := ["format", "id", "title", "artist", "author", "piste", "music", "gain", "opening"]      ## opening: beats the camera takes from the title to the ride, for songs that start slowly
+const ABOUT := ["format", "id", "title", "artist", "author", "piste", "music", "gain", "opening", "offset"]      ## opening: beats the camera takes from the title to the ride, for songs that start slowly. offset: seconds into the song where beat 0 is
 const COURSE := ["bpm", "jump_beats", "metres_per_beat", "end_beat", "last_beat", "energy", "sections", "speed", "grade", "width", "walls", "center", "events", "tips", "do"]
 const MOST := {"bytes": 2000000, "items": 4000, "metres": 30000.0}         ## nobody gets to hang the game with a level
 
@@ -97,6 +97,7 @@ static func check(d: Variant, from := MINE) -> PackedStringArray:
 	if not _text(m, 120) or (from != MAIN and m != "" and (m != m.get_file() or ":" in m or "\\" in m or m.get_extension().to_lower() not in ["ogg", "mp3", "wav"])): bad.append("the song has to be a plain file name: ogg, mp3 or wav")
 	if not _num(d.get("gain", -3.0), -40, 6): bad.append("the volume is out of range")
 	if not _num(d.get("opening", 0), 0, 16): bad.append("the opening is 0 to 16 beats")
+	if not _num(d.get("offset", 0), 0, 60): bad.append("the song offset is 0 to 60 seconds")
 	var limits := {"bpm": [40, 400], "metres_per_beat": [4, 40], "end_beat": [8, 4000], "last_beat": [20, 4100]}; var n0 := bad.size()
 	for k in limits: if not _num(d.get(k), limits[k][0], limits[k][1]): bad.append("%s should be %d to %d" % [k.replace("_", " "), limits[k][0], limits[k][1]])
 	if not _num(d.get("jump_beats", 1.5), 0.5, 4): bad.append("jump beats should be 0.5 to 4")
@@ -125,7 +126,7 @@ static func _list(bad: PackedStringArray, d: Dictionary, k: String, needed: bool
 		last = b
 ## Only what we know, with everything optional filled in.
 static func _fill(d: Dictionary, from: String) -> Dictionary:
-	var o := {"format": FORMAT, "artist": "", "author": "", "piste": "blue", "music": "", "gain": -3.0, "jump_beats": Track.JUMP_BEATS, "energy": [[0, 0.7]], "events": [], "tips": [], "do": []}
+	var o := {"format": FORMAT, "artist": "", "author": "", "piste": "blue", "music": "", "gain": -3.0, "offset": 0.0, "jump_beats": Track.JUMP_BEATS, "energy": [[0, 0.7]], "events": [], "tips": [], "do": []}
 	for k in ABOUT + COURSE: if d.has(k): o[k] = d[k]
 	if o.energy.is_empty(): o.energy = [[0, 0.7]]
 	if from != MAIN: o.events = o.events.duplicate(true)

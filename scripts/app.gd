@@ -4,7 +4,7 @@ extends Node
 ## The menus follow the game: whatever starts, pauses or finishes a ride, the right page shows up by itself.
 
 const START := "main/black_snow"           ## behind the title the first time you play
-var SCREENS := {"title": TitleScreen, "levels": LevelsScreen, "gear": GearScreen, "editor": EditorScreen, "settings": SettingsScreen, "pause": PauseScreen, "result": ResultScreen}
+var SCREENS := {"title": TitleScreen, "levels": LevelsScreen, "gear": GearScreen, "editor": EditorScreen, "make": MakeScreen, "settings": SettingsScreen, "pause": PauseScreen, "result": ResultScreen}
 var game: Game; var screen: Screen; var home := "levels"                   ## where leaving a ride brings you
 var trail: Array[Dictionary] = []                                          ## pages you came through: {"name", "args"}
 var layer := CanvasLayer.new(); var movie := false; var busy := false; var _click := AudioStreamPlayer.new(); var _hum := AudioStreamPlayer.new()
